@@ -1,0 +1,28 @@
+.education__card {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--color-hairline);
+  border-left: 3px solid var(--color-navy);
+}
+
+.education__university {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.education__degree {
+  margin-top: var(--space-1);
+  color: var(--color-ink-soft);
+  font-size: 15px;
+}
+
+.education__grad {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-navy);
+  white-space: nowrap;
+}

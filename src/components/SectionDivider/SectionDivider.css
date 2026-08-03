@@ -1,0 +1,26 @@
+.section-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-6) 0 var(--space-5);
+}
+
+.section-divider__tag {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--color-navy);
+  white-space: nowrap;
+}
+
+.section-divider__line {
+  flex: 1;
+  height: 1px;
+  background: var(--color-hairline-strong);
+}
+
+@media (max-width: 560px) {
+  .section-divider {
+    padding: var(--space-5) 0 var(--space-4);
+  }
+}
