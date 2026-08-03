@@ -39,7 +39,7 @@ export const navLinks: NavLink[] = [
 
 export const contactLinks: ContactLink[] = [
   { label: "sachinjai.cdn@gmail.com", href: "mailto:sachinjai.cdn@gmail.com", icon: "email" },
-  { label: "+1 (416) 821-1270", href: "tel:+14168211270", icon: "phone" },
+  { label: "just email me", href: "sachinjai.cdn@gmail.com", icon: "phone" },
   { label: "LinkedIn", href: "https://www.linkedin.com/in/sachin-khandelwal-272667305/", icon: "linkedin" },
   { label: "GitHub", href: "https://github.com/sachinkhandelwal1", icon: "github" },
   { label: "Resume", href: "resume/resume.pdf", icon: "resume" },
