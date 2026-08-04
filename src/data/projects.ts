@@ -17,7 +17,7 @@ export const projects: Project[] = [
       "A responsive portfolio website showcasing my experience, projects and skills.",
     years: "2026",
     images: [],
-    githubUrl: "https://github.com/sachinkhandelwal1/website",
+    githubUrl: "https://github.com/sachinkhandelwal1/portfolio",
   },
   {
     id: "wikipedia-speed-run-optimizer",
