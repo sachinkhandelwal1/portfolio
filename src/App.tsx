@@ -1,5 +1,4 @@
 import { Navbar } from "./components/Navbar/Navbar";
-import { TitleSection } from "./components/TitleSection/TitleSection";
 import { InformationSection } from "./components/InformationSection/InformationSection";
 import { EducationSection } from "./components/EducationSection/EducationSection";
 import { ProjectsSection } from "./components/ProjectsSection/ProjectsSection";
@@ -11,7 +10,6 @@ function App() {
     <>
       <Navbar />
       <main>
-        <TitleSection />
         <InformationSection />
         <EducationSection />
         <ProjectsSection />

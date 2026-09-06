@@ -17,11 +17,11 @@ export function Navbar() {
     <header className="navbar">
       <div className="navbar__inner container">
         <a
-          href="#home"
+          href="#information"
           className="navbar__mark"
           onClick={(e) => {
             e.preventDefault();
-            handleNavigate("home");
+            handleNavigate("information");
           }}
         >
           <span className="navbar__mark-bracket">{"{"}</span>

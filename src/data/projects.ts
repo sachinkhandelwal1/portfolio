@@ -26,7 +26,7 @@ export const projects: Project[] = [
     description:
       "Uses graphs and a variety of searching algorithms to determine the shortest path from one article to another on Wikipedia.",
     years: "2026",
-    images: [],
+    images: ["Wikipedia-logo-v2.svg.webp"],
     githubUrl: "https://github.com/sachinkhandelwal1/wikipedia-speedrun",
   },
   {

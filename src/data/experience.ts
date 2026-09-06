@@ -14,9 +14,7 @@ export const experience: ExperienceEntry[] = [
     role: "Electrical Director",
     dates: "May 2026 – Present",
     location: "Kingston, ON",
-    bullets: [
-      "BIG THINGS COMING...",
-    ],
+    bullets: [],
     logo: "aQuatonomous.svg",
   },
   {
@@ -26,7 +24,7 @@ export const experience: ExperienceEntry[] = [
     dates: "Mar 2026 – Present",
     location: "Kingston, ON",
     bullets: [
-      "yup",
+      "Representing 120 3rd year Electrical Engineering students in the ECE Discipline Club, advocating for student needs and concerns to the ECE Department.",
     ],
     logo: "ECE_DSC_Logo-1.webp",
   },
