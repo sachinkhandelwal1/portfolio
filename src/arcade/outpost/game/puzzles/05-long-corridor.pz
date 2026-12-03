@@ -1,0 +1,211 @@
+=== meta
+title: The Long Corridor
+room: the Long Corridor
+sector: 1
+
+=== story
+The door to the cargo section opens onto a long, long corridor. Every few
+metres a radiation sensor juts from the wall. A sign: DO NOT PROCEED
+WITHOUT SENSOR SWEEP.
+
+DROM: The sweep script reads every sensor in turn until it hits the END
+DROM: marker. Some sensors were damaged and report negative numbers --
+DROM: those are faults, not readings. We need a loop.
+
+=== lesson
+# while: repeat while a condition is true
+
+    my $n = 1;
+    while ($n <= 3) {
+        print "Sensor $n\n";
+        $n++;
+    }
+
+# Reading ALL input, line by line
+
+This is the most important loop in Perl. `<STDIN>` returns undef at the
+end of input, which ends the loop:
+
+    while (my $line = <STDIN>) {
+        chomp $line;
+        print "Got: $line\n";
+    }
+
+# next and last
+
+`next` skips to the next round of the loop; `last` leaves the loop
+entirely:
+
+    while (my $line = <STDIN>) {
+        chomp $line;
+        next if $line eq '';        # skip blank lines
+        last if $line eq 'END';     # stop completely
+        ...
+    }
+
+# for / foreach: loop over a list
+
+    for my $i (1 .. 5) { print "$i\n" }          # 1 2 3 4 5
+    for my $i (reverse 1 .. 3) { print "$i " }   # 3 2 1
+    for (my $i = 0; $i < 10; $i += 2) { ... }    # C-style also works
+
+`for` and `foreach` are the same keyword in Perl.
+
+# Tracking a maximum
+
+A variable declared with `my` but no value is undef. Use `defined` to
+check whether something has been set yet:
+
+    my $max;
+    ...
+    if (!defined $max || $value > $max) { $max = $value }
+
+# Don't divide by zero
+
+If there might be no data, check before you compute an average:
+
+    if ($count == 0) { print "No data\n" } else { ... }
+
+=== task
+Read sensor readings from STDIN, one per line (whole numbers).
+
+  - Stop reading at a line that is exactly `END`. Ignore anything after
+    it. (Some sweeps have no END line; stop at the end of input then.)
+  - Skip blank lines.
+  - A negative reading is a FAULT. Count faults, but don't use them in
+    any of the other numbers.
+
+Then print:
+
+    Valid readings: 5
+    Faults: 2
+    Total: 123
+    Max: 40
+    Average: 24.60
+
+Average = Total / Valid readings, with 2 decimals.
+
+If there are NO valid readings, print only these lines instead:
+
+    Valid readings: 0
+    Faults: 3
+    No valid data.
+
+=== hint
+Start from the standard input loop:
+
+    while (my $line = <STDIN>) {
+        chomp $line;
+        last if $line eq 'END';
+        next if $line eq '';
+        ...
+    }
+
+=== hint
+Inside the loop, keep running totals in variables declared BEFORE the
+loop: `my ($count, $faults, $total) = (0, 0, 0); my $max;`
+A negative reading: `if ($line < 0) { $faults++; next; }`
+
+=== hint
+After the loop:
+
+    print "Valid readings: $count\n";
+    print "Faults: $faults\n";
+    if ($count == 0) { print "No valid data.\n"; exit; }
+    print "Total: $total\n";
+    print "Max: $max\n";
+    printf "Average: %.2f\n", $total / $count;
+
+=== codex
+    while (COND) { ... }
+    while (my $line = <STDIN>) { chomp $line; ... }   read all input
+    next;  last;                     skip this round / leave the loop
+    for my $i (1 .. 10) { ... }      range loop
+    for my $x (@list) { ... }        foreach (same keyword)
+    for (my $i = 0; $i < 10; $i++)   C-style
+    defined $x                       true unless $x is undef
+    my ($x, $y) = (0, 0);            declare several at once
+
+=== success
+The sweep completes. A row of green lights races down the corridor and
+the far door unseals with a long hiss.
+
+DROM: Loops, counters, edge cases. You even handled the "no data" case.
+DROM: Production scripts die on exactly that, usually at 3am.
+
+REAL WORLD: "Read lines until done, skip junk, aggregate" is the heart
+of log processing, monitoring checks and report scripts everywhere.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 05 -- The Long Corridor
+# Read readings until END (or end of input). Skip blanks, count negative
+# readings as faults, then print the report from TASK.txt.
+
+my $count  = 0;    # valid readings
+my $faults = 0;
+my $total  = 0;
+my $max;           # undef until we see the first valid reading
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    # Your loop body here:
+
+}
+
+# Print the report here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my ($count, $faults, $total) = (0, 0, 0);
+my $max;
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    last if $line eq 'END';
+    next if $line eq '';
+    if ($line < 0) {
+        $faults++;
+        next;
+    }
+    $count++;
+    $total += $line;
+    $max = $line if !defined $max || $line > $max;
+}
+
+print "Valid readings: $count\n";
+print "Faults: $faults\n";
+if ($count == 0) {
+    print "No valid data.\n";
+    exit;
+}
+print "Total: $total\n";
+print "Max: $max\n";
+printf "Average: %.2f\n", $total / $count;
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = (
+        { name => 'example', stdin => "12\n-3\n40\n\n33\n-7\n0\n38\nEND\n99\n" },
+        { name => 'all faults', stdin => "-1\n-20\n\n-5\nEND\n" },
+        { name => 'nothing before END', stdin => "END\n50\n60\n" },
+        { name => 'no END marker', stdin => "5\n15\n\n25\n" },
+    );
+    for my $n (1 .. 4) {
+        my @lines;
+        for (1 .. $g->num(3, 14)) {
+            push @lines, $g->chance(0.15) ? '' : $g->chance(0.2) ? -$g->num(1, 50) : $g->num(0, 99);
+        }
+        my $s = join "\n", @lines;
+        $s .= "\nEND\n" . join("\n", map { $g->num(0, 99) } 1 .. 3) if $g->chance(0.7);
+        push @cases, { name => "random sweep #$n", stdin => "$s\n" };
+    }
+    return @cases;
+}

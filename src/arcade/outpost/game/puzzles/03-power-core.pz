@@ -1,0 +1,163 @@
+=== meta
+title: Power Core
+room: the Power Core
+sector: 1
+
+=== story
+Past the inner door, the corridor is dark. Emergency strips glow a dull
+red. At the end of the hall sits the power core: a squat cylinder ringed
+with battery racks, all reading EMPTY.
+
+DROM: The solar array survived the storm, but the core's planner script
+DROM: didn't. It needs to know how much energy we'll harvest today and
+DROM: how many batteries that fills. Numbers, engineer. Let's do math.
+
+=== lesson
+# Numbers
+
+Perl has one kind of scalar for both integers and decimals:
+
+    my $panels = 42;
+    my $ratio  = 0.75;
+    my $big    = 1_000_000;     # underscores are allowed for readability
+
+# Arithmetic
+
+    $a + $b    $a - $b    $a * $b    $a / $b     # / gives decimals: 7/2 is 3.5
+    $a % $b    # remainder (modulo):   42 % 8  is 2
+    $a ** $b   # power:                2 ** 10 is 1024
+    int($x)    # chop off decimals:    int(7.9) is 7,  int(42/8) is 5
+
+Shortcuts for updating a variable:
+
+    $n += 5;    $n -= 1;    $n *= 2;    $n++;    $n--;
+
+# Strings that look like numbers
+
+Input always arrives as text, but Perl converts automatically when you do
+math: "42" + 1 is 43. Even "42\n" works as a number. Still, `chomp`
+your input; printing it later will go wrong otherwise.
+
+# printf and sprintf: formatted output
+
+`printf` prints with a format; `sprintf` returns the formatted string:
+
+    printf "%d items\n", 7.9;           # 7 items        (%d = integer)
+    printf "%.2f kWh\n", 33.6;          # 33.60 kWh      (2 decimals)
+    printf "%s has %d\n", "Ada", 3;     # Ada has 3      (%s = string)
+    printf "[%5s]\n", "ab";             # [   ab]        (width 5)
+    printf "[%-5s]\n", "ab";            # [ab   ]        (left-aligned)
+    printf "%05d\n", 42;                # 00042          (zero-padded)
+
+    my $label = sprintf("%.1f%%", 12.345);   # "12.3%"   (%% = a % sign)
+
+You can print a calculation directly with a list:
+
+    print "Total: ", $a * $b, "\n";
+
+=== task
+The planner reads three numbers from STDIN, one per line:
+  1. the number of solar panels
+  2. the watts each panel produces
+  3. the hours of sunlight today
+
+It must print exactly this (shown for 42 panels, 100 W, 8 hours):
+
+    Total output: 4200 W
+    Daily energy: 33.60 kWh
+    Full batteries: 6
+    Leftover: 3.60 kWh
+    Panel rows: 5 full, 2 spare
+
+Where:
+  - Total output = panels * watts
+  - Daily energy = total output * hours / 1000, with 2 decimals
+  - Each battery holds 5 kWh. Full batteries = whole number of batteries
+    the energy fills completely (drop the fraction).
+  - Leftover = energy - (full batteries * 5), with 2 decimals
+  - Panels are mounted in rows of 8: full rows, and spare panels left over
+
+=== hint
+Read each number with `my $panels = <STDIN>; chomp $panels;`, three
+times. Then compute `my $watts_total = $panels * $watts;`.
+
+=== hint
+`int($energy / 5)` gives the number of full batteries.
+`int($panels / 8)` gives full rows and `$panels % 8` gives the spare panels.
+
+=== hint
+Use printf for the decimals:
+
+    printf "Daily energy: %.2f kWh\n", $energy;
+    printf "Leftover: %.2f kWh\n", $energy - $full * 5;
+
+=== codex
+    + - * /        arithmetic (/ gives decimals)
+    %              remainder: 42 % 8 == 2
+    **             power: 2 ** 10 == 1024
+    int($x)        drop the fraction
+    $n += 2; $n++; shortcut updates
+    printf "%d %s %.2f %5s %-5s %05d\n", ...;   formatted print
+    my $s = sprintf("%.1f", $x);               formatted string
+    "%%"           a literal percent sign in a format
+
+=== success
+Numbers scroll across the core's display. Battery racks begin to glow
+green, one after another. The corridor lights flicker, then blaze on.
+
+DROM: Power restored! You just wrote a capacity planner.
+
+REAL WORLD: Ops teams do this kind of arithmetic constantly: disk growth
+forecasts, bandwidth budgets, how many servers a load needs. printf is
+how you make the numbers readable.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 03 -- Power Core
+# Read panels, watts per panel, and hours of sunlight (one per line),
+# then print the five report lines from TASK.txt.
+
+my $panels = <STDIN>;
+chomp $panels;
+
+# Read the other two numbers the same way:
+
+
+# Your calculations and output below:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $panels = <STDIN>; chomp $panels;
+my $watts  = <STDIN>; chomp $watts;
+my $hours  = <STDIN>; chomp $hours;
+
+my $total  = $panels * $watts;
+my $energy = $total * $hours / 1000;
+my $full   = int($energy / 5);
+
+print "Total output: $total W\n";
+printf "Daily energy: %.2f kWh\n", $energy;
+print "Full batteries: $full\n";
+printf "Leftover: %.2f kWh\n", $energy - $full * 5;
+printf "Panel rows: %d full, %d spare\n", int($panels / 8), $panels % 8;
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = (
+        { name => 'example', stdin => "42\n100\n8\n" },
+        { name => 'tiny array, cloudy day', stdin => "3\n50\n2\n" },
+        { name => 'exactly 8 panels', stdin => "8\n200\n5\n" },
+    );
+    for my $n (1 .. 5) {
+        my ($p, $w, $h) = ($g->num(1, 64), 10 * $g->num(5, 40), $g->num(1, 14));
+        push @cases, { name => "random day #$n", stdin => "$p\n$w\n$h\n" };
+    }
+    return @cases;
+}

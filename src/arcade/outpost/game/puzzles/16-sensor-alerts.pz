@@ -1,0 +1,222 @@
+=== meta
+title: Sensor Alerts
+room: the Machine Room entrance
+sector: 4
+
+=== story
+The Machine Room is loud: pumps, chillers, generators, all of them
+watched by sensors that write their readings to a CSV file. The night
+crew used to get an alerts file every hour. Not since the storm.
+
+DROM: Until now your scripts read STDIN and printed to the screen. Real
+DROM: tools open files by name, write new ones and append to logs. And
+DROM: when a file is missing, they say so loudly, instead of failing
+DROM: silently.
+
+=== lesson
+# Opening a file for reading
+
+    open(my $fh, '<', 'sensors.csv') or die "Cannot open sensors.csv: $!";
+    while (my $line = <$fh>) {
+        chomp $line;
+        ...
+    }
+    close $fh;
+
+  - `my $fh` is a filehandle variable. Read from it with `<$fh>`, just
+    like `<STDIN>`.
+  - `'<'` means read. ALWAYS use this three-argument form.
+  - `or die "...: $!"` stops the program with a message if the open
+    fails. `$!` holds the operating system's reason ("No such file or
+    directory"). `die` prints to STDERR and exits with a non-zero code.
+
+# Writing and appending
+
+    open(my $out, '>', 'alerts.txt') or die "Cannot write alerts.txt: $!";
+    print $out "ALERT pump-2\n";      # NO comma after the filehandle!
+    printf $out "%d items\n", 3;
+    close $out;
+
+    open(my $log, '>>', 'history.log') or die "...: $!";   # append
+    print $log "run complete\n";
+    close $log;
+
+`'>'` creates the file or EMPTIES an existing one. `'>>'` adds to the
+end. Mixing those up is how people lose logs.
+
+Note the syntax: `print $out "text"` has no comma between the handle and
+the text. Some people write `print {$out} "text"` to make it obvious.
+
+# File tests
+
+    if (-e 'sensors.csv') { ... }    # exists?
+    -f $path    # is a plain file      -d $path   # is a directory
+    -s $path    # size in bytes (false if empty)
+    -r $path    # readable?            -M $path   # age in days
+
+# Slurping a whole file
+
+    my $content = do { local $/; <$fh> };    # read everything at once
+
+`$/` is the input record separator, normally "\n". `local $/;` sets it to
+undef for the duration of the block, so one read gets the whole file.
+
+=== task
+In the current directory there's `sensors.csv` (header line
+`sensor,reading,limit`) and an existing log, `history.log`.
+
+  1. Open `sensors.csv`. If that fails, `die` with a message like
+     `Cannot open sensors.csv: $!`. Nothing else happens in that case.
+  2. Write `alerts.txt` (replacing any old one), with one line for every
+     sensor whose reading is greater than its limit, in file order:
+         ALERT pump-2: 91.5 > 80
+     (If there are no alerts, alerts.txt exists but is empty.)
+  3. APPEND one line to `history.log`:
+         checked 6 sensors, 2 alerts
+  4. Print to the screen:
+         Wrote 2 alerts to alerts.txt
+
+Readings and limits are numbers like `91.5`. Print them exactly as they
+appear in the file. Skip blank lines in the CSV.
+
+=== hint
+The skeleton:
+
+    open(my $in, '<', 'sensors.csv') or die "Cannot open sensors.csv: $!";
+    my $header = <$in>;
+    open(my $out, '>', 'alerts.txt') or die "Cannot write alerts.txt: $!";
+    while (my $line = <$in>) { ... }
+    close $in;
+    close $out;
+
+=== hint
+Inside the loop: chomp, skip blanks,
+`my ($name, $reading, $limit) = split /,/, $line;`,
+count every sensor, and for alerts:
+
+    if ($reading > $limit) {
+        print $out "ALERT $name: $reading > $limit\n";
+        $alerts++;
+    }
+
+=== hint
+Appending:
+
+    open(my $log, '>>', 'history.log') or die "Cannot append history.log: $!";
+    print $log "checked $sensors sensors, $alerts alerts\n";
+    close $log;
+    print "Wrote $alerts alerts to alerts.txt\n";
+
+=== codex
+    open(my $fh, '<', $file)  or die "Cannot open $file: $!";   read
+    open(my $fh, '>', $file)  or die "...: $!";   write (truncates!)
+    open(my $fh, '>>', $file) or die "...: $!";   append
+    while (my $l = <$fh>) { ... }   close $fh;
+    print $fh "text\n";   print {$fh} "text\n";    no comma after handle
+    $!                     why the last system call failed
+    -e -f -d -s -r -M      file tests
+    my $all = do { local $/; <$fh> };            slurp a whole file
+
+=== success
+alerts.txt appears on the night crew's console. A technician who has
+apparently been asleep in a supply closet for three days wanders out,
+reads it, and goes to fix pump-2.
+
+DROM: Open, read, write, append, and die properly. Your scripts can now
+DROM: touch the filesystem. Use this power wisely.
+
+REAL WORLD: Cron jobs that read a data file, write a report and append
+to a log are the backbone of ops. "or die ... $!" is how you find out
+at 9am why last night's job didn't run.
+
+=== require
+>> :: Append to history.log with open(my $log, '>>', 'history.log') -- appending, not overwriting.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 16 -- Sensor Alerts
+# Read sensors.csv, write alerts.txt, append to history.log, report.
+
+open(my $in, '<', 'sensors.csv') or die "Cannot open sensors.csv: $!";
+my $header = <$in>;      # skip the header line
+
+my ($sensors, $alerts) = (0, 0);
+
+# Open alerts.txt for writing here:
+
+while (my $line = <$in>) {
+    chomp $line;
+    # Your code here:
+
+}
+close $in;
+
+# Append to history.log and print the summary here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+open(my $in, '<', 'sensors.csv') or die "Cannot open sensors.csv: $!";
+my $header = <$in>;
+open(my $out, '>', 'alerts.txt') or die "Cannot write alerts.txt: $!";
+
+my ($sensors, $alerts) = (0, 0);
+while (my $line = <$in>) {
+    chomp $line;
+    next if $line eq '';
+    my ($name, $reading, $limit) = split /,/, $line;
+    $sensors++;
+    if ($reading > $limit) {
+        print $out "ALERT $name: $reading > $limit\n";
+        $alerts++;
+    }
+}
+close $in;
+close $out;
+
+open(my $log, '>>', 'history.log') or die "Cannot append to history.log: $!";
+print $log "checked $sensors sensors, $alerts alerts\n";
+close $log;
+
+print "Wrote $alerts alerts to alerts.txt\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $history = "checked 6 sensors, 0 alerts\nchecked 6 sensors, 1 alerts\n";
+    my @cases = ({
+        name    => 'example',
+        files   => {
+            'sensors.csv' => "sensor,reading,limit\npump-1,61.2,80\npump-2,91.5,80\nchiller-a,4.5,8\n"
+                           . "chiller-b,9.25,8\ngenerator,55,95\nintake,80,80\n",
+            'history.log' => $history,
+        },
+        compare => '*',
+    });
+    push @cases, { name => 'all quiet (no alerts)', compare => '*',
+                   files => { 'sensors.csv' => "sensor,reading,limit\npump-1,12,80\n\nfan-3,0.5,30\n",
+                              'history.log' => '' } };
+    push @cases, { name => 'old alerts.txt must be replaced', compare => '*',
+                   files => { 'sensors.csv' => "sensor,reading,limit\nboiler,120.5,110\n",
+                              'history.log' => $history,
+                              'alerts.txt'  => "ALERT ancient: 1 > 0\nALERT fossil: 2 > 1\n" } };
+    push @cases, { name => 'sensors.csv is missing (your script should die)', compare => '*', check_exit => 1,
+                   files => { 'history.log' => $history } };
+    my @names = qw(pump-1 pump-2 pump-3 chiller-a chiller-b generator intake exhaust boiler fan-1 fan-2 coolant);
+    for my $n (1 .. 4) {
+        my $csv = "sensor,reading,limit\n";
+        for my $s ($g->sample($g->num(2, 10), @names)) {
+            my $limit = $g->num(5, 100);
+            my $reading = $g->chance(0.35) ? $limit + $g->float(0.1, 30, 1) : $g->float(0, $limit, $g->num(0, 2));
+            $csv .= "$s,$reading,$limit\n";
+        }
+        push @cases, { name => "random sensor dump #$n", compare => '*',
+                       files => { 'sensors.csv' => $csv, 'history.log' => $history } };
+    }
+    return @cases;
+}

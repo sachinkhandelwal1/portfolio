@@ -1,0 +1,284 @@
+=== meta
+title: Config Forge
+room: the Launch Bay control room
+sector: 5
+check_exit: 1
+
+=== story
+The Launch Bay is vast: a hangar with a retractable roof, three supply
+drones on their pads, and a control room overlooking it all. Every
+launch system needs a config file, and each environment (staging,
+production) needs different values.
+
+DROM: Nobody writes configs by hand per environment. You keep ONE
+DROM: template with placeholders and render it with the right values.
+DROM: Values come from an env file, can be overridden from the shell
+DROM: environment, and missing ones must stop the launch.
+
+=== lesson
+# Slurp the whole template
+
+    open(my $fh, '<', $file) or die "Cannot open $file: $!";
+    my $text = do { local $/; <$fh> };
+    close $fh;
+
+# Placeholders with s///ge
+
+With /e the replacement is code, so it can call a function, look things
+up in a hash, or do anything else:
+
+    my %vars = (NAME => 'uplink', PORT => 443);
+    $text =~ s/\{\{(\w+)\}\}/$vars{$1}/g;        # simple lookup
+    $text =~ s/\{\{(\w+)\}\}/lookup($1)/ge;      # call a sub per match
+
+Braces `{` `}` are special in regexes, so escape them as `\{` and `\}`.
+
+# Defaults: optional capture groups
+
+    # {{KEY}} or {{KEY|default}}, spaces allowed inside the braces
+    s/\{\{\s*(\w+)\s*(?:\|([^}]*))?\}\}/resolve($1, $2)/ge
+
+`$2` is undef when there's no `|default` part. That's how you tell "no
+default" from "an empty default".
+
+# Environment variables
+
+`%ENV` holds the process environment. Reading and writing it is just
+like any hash:
+
+    my $home = $ENV{HOME};
+    if (defined $ENV{"FORGE_$key"}) { ... }      # an override exists?
+
+Using the environment to override config is the "12-factor app" way.
+Containers and CI systems inject settings exactly like this.
+
+# KEY=VALUE files (.env)
+
+    my ($key, $value) = split /=/, $line, 2;      # limit 2: split at the FIRST =
+    s/^\s+|\s+$//g for $key, $value;              # trim both
+
+The `2` matters: `JAVA_OPTS=-Dmode=fast` must keep `-Dmode=fast` intact.
+
+`s/^\s+|\s+$//g for $key, $value;` is a neat trick: a `for` loop
+aliases `$_` to each variable, so the substitution trims both in place.
+
+# Fail loudly, fail early
+
+Collect every problem, report them all at once, and exit with an error
+code, so a CI pipeline stops before deploying a broken config:
+
+    if (@missing) {
+        print "ERROR: missing values for: ", join(", ", @missing), "\n";
+        exit 1;
+    }
+
+=== task
+`perl solve.pl TEMPLATE ENVFILE` renders a config template.
+
+The ENVFILE has `KEY=VALUE` lines. Skip blank lines and lines starting
+with `#`. Split at the FIRST `=` and trim spaces around key and value.
+
+In the TEMPLATE, every placeholder `{{KEY}}`, `{{ KEY }}` or
+`{{KEY|default}}` is replaced by, in priority order:
+
+  1. the environment variable `FORGE_KEY`, if it is set
+  2. the value of KEY from the env file
+  3. the default after `|` (trimmed), if the placeholder has one
+
+If ANY placeholder can't be resolved, print ONLY
+`ERROR: missing values for: A, B` (unique keys, sorted) and exit with
+code 1. Otherwise print the rendered template and exit with code 0.
+Example output:
+
+    # uplink configuration -- generated, do not edit
+    [server]
+    name = uplink
+    port = 443
+    workers = 4
+    ...
+
+=== hint
+Load the env file into a hash:
+
+    my %vars;
+    open(my $env, '<', $envfile) or die "Cannot open $envfile: $!";
+    while (my $line = <$env>) {
+        chomp $line;
+        next if $line =~ /^\s*(#|$)/;
+        my ($k, $v) = split /=/, $line, 2;
+        next unless defined $v;
+        s/^\s+|\s+$//g for $k, $v;
+        $vars{$k} = $v;
+    }
+
+=== hint
+A resolver sub that records what's missing:
+
+    my %missing;
+    sub resolve {
+        my ($key, $default) = @_;
+        return $ENV{"FORGE_$key"} if defined $ENV{"FORGE_$key"};
+        return $vars{$key}        if exists $vars{$key};
+        return $default =~ s/^\s+|\s+$//gr if defined $default;
+        $missing{$key} = 1;
+        return '';
+    }
+
+(Declare `%vars` and `%missing` with `my` ABOVE the sub so it can see
+them.)
+
+=== hint
+Render and finish:
+
+    $text =~ s/\{\{\s*(\w+)\s*(?:\|([^}]*))?\}\}/resolve($1, $2)/ge;
+    if (%missing) {
+        print "ERROR: missing values for: ", join(", ", sort keys %missing), "\n";
+        exit 1;
+    }
+    print $text;
+
+=== codex
+    my $text = do { local $/; <$fh> };          slurp a file
+    $t =~ s/\{\{(\w+)\}\}/$h{$1}/g;             placeholder lookup
+    $t =~ s/PATTERN/func($1, $2)/ge;            code in the replacement
+    (?:\|([^}]*))?                              optional part -> undef if absent
+    $ENV{NAME}                                  environment variables
+    split /=/, $line, 2                         split at the first = only
+    s/^\s+|\s+$//g for $a, $b;                  trim several variables
+    exit 1 on error, 0 on success               so CI can react
+
+=== success
+Three config files roll off the forge: staging, production and the
+drone fleet's. When you deliberately remove a value, the forge refuses
+to render and names the missing key, instead of shipping a broken config.
+
+DROM: Templates plus environment overrides: that's how every modern
+DROM: deployment tool works under the hood.
+
+REAL WORLD: Ansible's Jinja2 templates, Helm charts, envsubst, Terraform
+variables... same idea. Perl did it with one regex before any of them
+existed.
+
+=== require
+\$ENV\{ :: Check for environment overrides with $ENV{"FORGE_$key"}.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 21 -- Config Forge
+# perl solve.pl TEMPLATE ENVFILE
+
+my ($template, $envfile) = @ARGV;
+die "usage: $0 TEMPLATE ENVFILE\n" unless defined $envfile;
+
+my (%vars, %missing);
+
+# 1. Load $envfile into %vars:
+
+
+# 2. Slurp the template:
+open(my $fh, '<', $template) or die "Cannot open $template: $!";
+my $text = do { local $/; <$fh> };
+close $fh;
+
+# 3. Replace the placeholders (env FORGE_KEY > env file > default):
+
+
+# 4. Report missing values (exit 1) or print the result:
+print $text;
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my ($template, $envfile) = @ARGV;
+die "usage: $0 TEMPLATE ENVFILE\n" unless defined $envfile;
+
+my (%vars, %missing);
+
+open(my $env, '<', $envfile) or die "Cannot open $envfile: $!";
+while (my $line = <$env>) {
+    chomp $line;
+    next if $line =~ /^\s*(#|$)/;
+    my ($k, $v) = split /=/, $line, 2;
+    next unless defined $v;
+    s/^\s+|\s+$//g for $k, $v;
+    $vars{$k} = $v;
+}
+close $env;
+
+open(my $fh, '<', $template) or die "Cannot open $template: $!";
+my $text = do { local $/; <$fh> };
+close $fh;
+
+sub resolve {
+    my ($key, $default) = @_;
+    return $ENV{"FORGE_$key"} if defined $ENV{"FORGE_$key"};
+    return $vars{$key} if exists $vars{$key};
+    return $default =~ s/^\s+|\s+$//gr if defined $default;
+    $missing{$key} = 1;
+    return '';
+}
+
+$text =~ s/\{\{\s*(\w+)\s*(?:\|([^}]*))?\}\}/resolve($1, $2)/ge;
+
+if (%missing) {
+    print "ERROR: missing values for: ", join(', ', sort keys %missing), "\n";
+    exit 1;
+}
+print $text;
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $tmpl = <<'EOF';
+# {{APP_NAME}} configuration -- generated, do not edit
+[server]
+name = {{APP_NAME}}
+port = {{ PORT }}
+workers = {{WORKERS|4}}
+
+[database]
+url = {{DB_URL}}
+
+[logging]
+level = {{LOG_LEVEL|info}}
+EOF
+    my $env = <<'EOF';
+# production settings
+APP_NAME=uplink
+PORT = 443
+DB_URL=postgres://db.internal:5432/oasis?sslmode=require
+LOG_LEVEL=warn
+EOF
+    my @cases = (
+        { name => 'example', args => ['app.conf.tmpl', 'prod.env'],
+          files => { 'app.conf.tmpl' => $tmpl, 'prod.env' => $env } },
+        { name => 'environment overrides (FORGE_PORT, FORGE_WORKERS)', args => ['app.conf.tmpl', 'prod.env'],
+          env => { FORGE_PORT => '8443', FORGE_WORKERS => '16' },
+          files => { 'app.conf.tmpl' => $tmpl, 'prod.env' => $env } },
+        { name => 'missing values', args => ['drone.tmpl', 'staging.env'],
+          files => { 'drone.tmpl' => "id={{DRONE_ID}}\nkey={{SECRET_KEY}}\nregion={{ REGION }}\nkey_again={{SECRET_KEY}}\nretries={{RETRIES|3}}\n",
+                     'staging.env' => "DRONE_ID=d-7\n\n# no secrets in git!\n" } },
+        { name => 'values containing = and empty defaults', args => ['jvm.tmpl', 'jvm.env'],
+          files => { 'jvm.tmpl' => "JAVA_OPTS=\"{{JAVA_OPTS}}\"\nSUFFIX={{SUFFIX|}}\nHEAP={{ HEAP | 512m }}\n",
+                     'jvm.env' => "JAVA_OPTS = -Xmx2g -Dmode=fast  \n" } },
+    );
+    my @keys = qw(HOST PORT REGION OWNER TIMEOUT CHANNEL);
+    for my $n (1 .. 4) {
+        my (%env, $tmpl2, $envf, %ovr);
+        for my $k (@keys) {
+            my $style = $g->num(0, 3);
+            my $ph = $style == 0 ? "{{$k}}" : $style == 1 ? "{{ $k }}" : "{{$k|" . $g->word . '}}';
+            $tmpl2 .= lc($k) . " = $ph\n";
+            $envf  .= "$k=" . $g->word . "-" . $g->num(1, 99) . "\n" if $g->chance(0.6) || $style < 2 && $g->chance(0.7);
+            $ovr{"FORGE_$k"} = $g->word if $g->chance(0.2);
+        }
+        push @cases, { name => "random render #$n", args => ['svc.tmpl', 'svc.env'], env => \%ovr,
+                       files => { 'svc.tmpl' => $tmpl2, 'svc.env' => "# generated\n" . ($envf // '') } };
+    }
+    return @cases;
+}

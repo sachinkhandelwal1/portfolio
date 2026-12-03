@@ -1,0 +1,318 @@
+=== meta
+title: The Uplink
+room: the Uplink Dish
+sector: 5
+check_exit: 1
+
+=== story
+The last door opens onto the roof. The great uplink dish tilts toward
+the sky, waiting. One thing stands between the outpost and HQ: the
+launch monitor. Before the dish transmits and the drones fly, it must
+watch the relay metrics and give a final GO or NO-GO.
+
+DROM: This is it, engineer. Everything you've learned in one script:
+DROM: read a JSON config, parse a metrics log, track state per host,
+DROM: fire and resolve alerts, decide, and exit with a code the launch
+DROM: system understands. I believe in you. Mostly.
+
+=== lesson
+# Alerting without crying wolf
+
+A single spike shouldn't wake anyone up. Real monitoring systems
+(Prometheus, Nagios, Datadog) only FIRE an alert when a value stays bad
+for several samples in a row, and RESOLVE it when the value recovers.
+
+For each (host, metric) pair, keep:
+
+    $streak{$key}    how many samples IN A ROW were over the limit
+    $recent{$key}    array ref: the values in the current streak
+    $active{$key}    true while the alert is firing
+
+Build the key from both parts: `my $key = "$host/$metric";`
+
+# A sliding window
+
+Keep only the last N values with push and shift:
+
+    push @{ $recent{$key} }, $value;
+    shift @{ $recent{$key} } while @{ $recent{$key} } > $window;
+
+    use List::Util qw(sum);
+    my $avg = sum(@{ $recent{$key} }) / @{ $recent{$key} };
+
+List::Util (it ships with Perl) also has max, min, first, shuffle and
+uniq.
+
+# The state machine
+
+    if ($value > $limit) {
+        $streak{$key}++;
+        ...push into the window...
+        if ($streak{$key} >= $window && !$active{$key}) {
+            $active{$key} = 1;   # FIRING
+        }
+    }
+    else {
+        $streak{$key} = 0;
+        $recent{$key} = [];
+        if ($active{$key}) {
+            delete $active{$key};   # RESOLVED
+        }
+    }
+
+# Putting it all together
+
+You've done every piece of this already:
+
+  - JSON config with JSON::PP              (room 23)
+  - regex-validated input lines            (rooms 11-14)
+  - hashes of array references             (room 10)
+  - sprintf formatting                     (room 03)
+  - exit codes as the final answer         (rooms 20-24)
+
+=== task
+`perl solve.pl thresholds.json metrics.log`
+
+thresholds.json looks like:
+
+    {"window": 3, "limits": {"cpu": 90, "mem": 85, "latency": 250}}
+
+Each metrics.log line is `TIMESTAMP HOST METRIC VALUE`, matching
+`^(\d+)\s+(\S+)\s+(\w+)\s+(-?\d+(?:\.\d+)?)\s*$`. Skip blank lines and
+lines starting with `#`. Any other non-matching line is a bad line.
+Valid lines are samples. Process samples in file order; samples for
+metrics with no limit are counted but otherwise ignored.
+
+Per HOST/METRIC: a sample is "over" when VALUE > limit. When the number
+of consecutive over samples reaches `window` and no alert is active,
+the alert FIRES. While it's active, a sample at or below the limit
+RESOLVES it. Any sample at or below the limit resets the streak.
+
+Print each event as it happens, then the summary:
+
+    1180 FIRING relay-1 cpu avg=93.2
+    1180 FIRING relay-2 latency avg=276.7
+    1240 RESOLVED relay-1 cpu
+    Samples: 14
+    Bad lines: 1
+    Alerts fired: 2
+    Still firing: relay-2/latency
+    Launch: NO-GO
+
+  - avg = mean of the last `window` values, `%.1f`.
+  - Still firing: active alerts as HOST/METRIC, sorted, joined with
+    ", ", or `none`.
+  - Launch: `GO` (exit code 0) if nothing is still firing, else
+    `NO-GO` (exit code 1).
+
+=== hint
+Setup:
+
+    use JSON::PP;
+    use List::Util qw(sum);
+    my ($tfile, $mfile) = @ARGV;
+    open(my $t, '<', $tfile) or die "Cannot open $tfile: $!";
+    my $cfg = decode_json(do { local $/; <$t> });
+    my $window = $cfg->{window};
+    my %limit  = %{ $cfg->{limits} };
+
+=== hint
+The main loop:
+
+    while (my $line = <$m>) {
+        chomp $line;
+        next if $line =~ /^\s*(#|$)/;
+        my ($ts, $host, $metric, $value) =
+            $line =~ /^(\d+)\s+(\S+)\s+(\w+)\s+(-?\d+(?:\.\d+)?)\s*$/
+            or do { $bad++; next };
+        $samples++;
+        next unless exists $limit{$metric};
+        my $key = "$host/$metric";
+        ...
+    }
+
+(`or do { ... }` runs the block when the match assignment returns an
+empty list.)
+
+=== hint
+Firing:
+
+    if ($streak{$key} >= $window && !$active{$key}) {
+        $active{$key} = 1;
+        $fired++;
+        my @w = @{ $recent{$key} };
+        printf "%s FIRING %s %s avg=%.1f\n", $ts, $host, $metric, sum(@w) / @w;
+    }
+
+Resolving: `print "$ts RESOLVED $host $metric\n";` then
+`delete $active{$key};`. At the end:
+`my @still = sort keys %active;`
+
+=== codex
+    my $key = "$host/$metric";             composite hash keys
+    push @{ $r{$k} }, $v; shift @{ $r{$k} } while @{ $r{$k} } > $n;
+                                           sliding window
+    use List::Util qw(sum max min first);
+    my ($x, $y) = $s =~ /re/ or do { ...; next };   match-or-skip
+    state machines: streak counters + an %active set
+    exit($ok ? 0 : 1);                     the final answer
+
+=== success
+The monitor runs. One by one the relay alerts resolve as you tune the
+last misbehaving node. The final line reads `Launch: GO`.
+
+The great dish swings toward the horizon. A tone sounds across the
+outpost: UPLINK ESTABLISHED. On the launch pads, three supply drones
+spin up, lift, and climb into a cloudless sky.
+
+DROM: ...I don't have tear ducts. But if I did.
+
+REAL WORLD: You just wrote the core of an alerting engine: thresholds,
+"for" durations, firing and resolving. Prometheus Alertmanager rules
+work the same way.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+use JSON::PP;
+use List::Util qw(sum);
+
+# ROOM 25 -- The Uplink
+# perl solve.pl thresholds.json metrics.log
+
+my ($tfile, $mfile) = @ARGV;
+die "usage: $0 thresholds.json metrics.log\n" unless defined $mfile;
+
+# 1. Load thresholds.json: window and limits
+
+
+my (%streak, %recent, %active);
+my ($samples, $bad, $fired) = (0, 0, 0);
+
+# 2. Read metrics.log and run the alert state machine
+
+
+# 3. Summary and exit code
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+use JSON::PP;
+use List::Util qw(sum);
+
+my ($tfile, $mfile) = @ARGV;
+die "usage: $0 thresholds.json metrics.log\n" unless defined $mfile;
+
+open(my $t, '<', $tfile) or die "Cannot open $tfile: $!";
+my $cfg = decode_json(do { local $/; <$t> });
+close $t;
+my $window = $cfg->{window};
+my %limit  = %{ $cfg->{limits} };
+
+my (%streak, %recent, %active);
+my ($samples, $bad, $fired) = (0, 0, 0);
+
+open(my $m, '<', $mfile) or die "Cannot open $mfile: $!";
+while (my $line = <$m>) {
+    chomp $line;
+    next if $line =~ /^\s*(#|$)/;
+    my ($ts, $host, $metric, $value) = $line =~ /^(\d+)\s+(\S+)\s+(\w+)\s+(-?\d+(?:\.\d+)?)\s*$/
+        or do { $bad++; next };
+    $samples++;
+    next unless exists $limit{$metric};
+    my $key = "$host/$metric";
+
+    if ($value > $limit{$metric}) {
+        $streak{$key}++;
+        push @{ $recent{$key} }, $value;
+        shift @{ $recent{$key} } while @{ $recent{$key} } > $window;
+        if ($streak{$key} >= $window && !$active{$key}) {
+            $active{$key} = 1;
+            $fired++;
+            my @w = @{ $recent{$key} };
+            printf "%s FIRING %s %s avg=%.1f\n", $ts, $host, $metric, sum(@w) / @w;
+        }
+    }
+    else {
+        $streak{$key} = 0;
+        $recent{$key} = [];
+        if ($active{$key}) {
+            delete $active{$key};
+            print "$ts RESOLVED $host $metric\n";
+        }
+    }
+}
+close $m;
+
+my @still = sort keys %active;
+print "Samples: $samples\n";
+print "Bad lines: $bad\n";
+print "Alerts fired: $fired\n";
+print "Still firing: ", (@still ? join(', ', @still) : 'none'), "\n";
+if (@still) {
+    print "Launch: NO-GO\n";
+    exit 1;
+}
+print "Launch: GO\n";
+exit 0;
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $th = qq({"window": 3, "limits": {"cpu": 90, "mem": 85, "latency": 250}}\n);
+    my $ex = <<'EOF';
+# uplink relay metrics
+1000 relay-1 cpu 72.5
+1000 relay-2 latency 180
+1060 relay-1 cpu 91.0
+1060 relay-2 latency 260
+1060 relay-1 disk 97
+1120 relay-1 cpu 95.5
+1120 relay-2 latency 270
+1180 relay-1 cpu 93.1
+1180 relay-2 latency 300
+sensor glitch ###
+1240 relay-1 cpu 88.0
+1240 relay-2 latency 255
+
+1300 relay-1 mem 90
+1300 relay-3 mem 86.5
+1360 relay-1 mem 70
+EOF
+    my @cases = (
+        { name => 'example', args => ['thresholds.json', 'metrics.log'],
+          files => { 'thresholds.json' => $th, 'metrics.log' => $ex } },
+        { name => 'flapping alert, ends GO', args => ['thresholds.json', 'metrics.log'],
+          files => { 'thresholds.json' => qq({"window": 2, "limits": {"cpu": 50}}\n),
+                     'metrics.log' => join('', map { "$_->[0] core cpu $_->[1]\n" }
+                         [1, 60], [2, 70], [3, 40], [4, 55], [5, 51], [6, 99], [7, 50], [8, 49]) } },
+    );
+    my @hosts = qw(relay-1 relay-2 relay-3 dish core);
+    for my $n (1 .. 5) {
+        my $window = $g->num(2, 4);
+        my %lim = (cpu => $g->num(80, 95), mem => $g->num(75, 90), latency => 10 * $g->num(15, 30));
+        my $tj = JSON::PP->new->canonical->encode({ window => $window, limits => \%lim }) . "\n";
+        my (%hot, @lines);
+        my $ts = 1_762_000_000 + $g->num(0, 999);
+        my @pairs = map { my $h = $_; map { [$h, $_] } $g->sample($g->num(1, 3), qw(cpu mem latency disk)) }
+                    $g->sample($g->num(1, 3), @hosts);
+        for (1 .. $g->num(6, 16)) {
+            $ts += 60;
+            for my $p (@pairs) {
+                my ($h, $mt) = @$p;
+                my $k = "$h/$mt";
+                $hot{$k} = !$hot{$k} if $g->chance(0.25);
+                my $limit = $lim{$mt} // 90;
+                my $v = $hot{$k} ? $limit + $g->float(0.1, $limit * 0.2, 1) : $g->float($limit * 0.4, $limit, 1);
+                $v = int $v if $mt eq 'latency' || $mt eq 'disk';
+                push @lines, "$ts $h $mt $v";
+            }
+            push @lines, $g->pick('# checkpoint', '', 'ERR sensor timeout', "$ts relay-x cpu high") if $g->chance(0.15);
+        }
+        push @cases, { name => "random telemetry #$n (window $window)", args => ['thresholds.json', 'metrics.log'],
+                       files => { 'thresholds.json' => $tj, 'metrics.log' => join("\n", @lines) . "\n" } };
+    }
+    return @cases;
+}

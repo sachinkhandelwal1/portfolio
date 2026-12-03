@@ -1,17 +1,37 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { navLinks, siteConfig } from "../../data/siteConfig";
 import { useActiveSection } from "../../hooks/useActiveSection";
+import { navigate } from "../../hooks/useHashRoute";
 import { scrollToSection } from "../../utils/scroll";
 import "./Navbar.css";
 
-export function Navbar() {
+interface NavbarProps {
+  /** Which page is showing: the one-page portfolio, or the Arcade. */
+  view?: "home" | "arcade";
+}
+
+export function Navbar({ view = "home" }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const activeId = useActiveSection(navLinks.map((link) => link.sectionId));
+  const sectionIds = useMemo(() => (view === "home" ? navLinks.map((link) => link.sectionId) : []), [view]);
+  const sectionActive = useActiveSection(sectionIds);
+  const activeId = view === "arcade" ? "arcade" : sectionActive;
 
   const handleNavigate = (sectionId: string) => {
     setMenuOpen(false);
+    if (sectionId === "arcade") {
+      navigate("/arcade");
+      return;
+    }
+    if (view !== "home") {
+      // Back to the portfolio page first, then scroll once it has rendered.
+      navigate("/");
+      setTimeout(() => scrollToSection(sectionId), 60);
+      return;
+    }
     scrollToSection(sectionId);
   };
+
+  const allLinks = [...navLinks, { label: "Arcade", sectionId: "arcade" }];
 
   return (
     <header className="navbar">
@@ -30,7 +50,7 @@ export function Navbar() {
         </a>
 
         <nav className="navbar__links" aria-label="Primary">
-          {navLinks.map((link) => (
+          {allLinks.map((link) => (
             <button
               key={link.sectionId}
               type="button"
@@ -70,7 +90,7 @@ export function Navbar() {
         aria-label="Primary mobile"
         aria-hidden={!menuOpen}
       >
-        {navLinks.map((link) => (
+        {allLinks.map((link) => (
           <button
             key={link.sectionId}
             type="button"

@@ -1,0 +1,205 @@
+=== meta
+title: Crew Roster
+room: the Crew Office
+sector: 2
+
+=== story
+The crew office is a mess of overturned chairs. On the wall, a screen
+shows the crew roster as a raw comma-separated dump: name, department
+and age, one person per line. Someone (the station chief) wanted a
+proper report with columns and per-department numbers.
+
+DROM: CSV: comma-separated values. The universal format of spreadsheets,
+DROM: exports and "can you just send me the data". split and join are
+DROM: your friends here.
+
+=== lesson
+# split: break a string into a list
+
+    my $line = "Ada Kane,engineering,34";
+    my @fields = split /,/, $line;           # ("Ada Kane", "engineering", "34")
+    my ($name, $dept, $age) = split /,/, $line;   # straight into variables
+
+The first argument is a pattern (a regex, more on those in Sector 3)
+between slashes. Some common forms:
+
+    split /,/, $s         # on commas
+    split /:/, $s         # on colons
+    split ' ', $s         # special: on any run of whitespace, ignoring
+                          # leading spaces (like awk)
+
+# join: the opposite
+
+    my $csv = join(",", $name, $dept, $age);
+
+# Skipping a header line
+
+Read the first line separately before your loop:
+
+    my $header = <STDIN>;          # read and ignore it
+    while (my $line = <STDIN>) { ... }
+
+# Columns with printf
+
+Width and alignment make tables line up:
+
+    printf "%-16s %-12s %3s\n", "NAME", "DEPT", "AGE";     # header
+    printf "%-16s %-12s %3d\n", $name, $dept, $age;        # rows
+
+`%-16s` means a string, left-aligned, padded to 16 characters. `%3d`
+means an integer right-aligned in 3 characters.
+
+# Totals per group
+
+Use two hashes keyed by the group name:
+
+    $count{$dept}++;
+    $sum{$dept} += $age;
+    ...
+    for my $d (sort keys %count) {
+        printf "%s: %.1f\n", $d, $sum{$d} / $count{$d};
+    }
+
+=== task
+STDIN is a CSV file. The first line is a header (`name,department,age`)
+and must be skipped. Skip blank lines too. Print:
+
+    NAME             DEPT         AGE
+    Ada Kane         engineering   34
+    Bilal Okafor     medical       45
+    Freya Novak      engineering   29
+    Chen Silva       science       31
+    ---
+    engineering: 2 crew, average age 31.5
+    medical: 1 crew, average age 45.0
+    science: 1 crew, average age 31.0
+    ---
+    Departments: engineering, medical, science
+    Oldest: Bilal Okafor (45)
+
+  - The table uses `printf "%-16s %-12s %3s\n"` for the header and
+    `printf "%-16s %-12s %3d\n"` for each person, in input order.
+  - Department lines are sorted alphabetically, average with 1 decimal.
+  - Oldest: if two people share the highest age, the one listed first.
+
+=== hint
+Skip the header, then split each line:
+
+    my $header = <STDIN>;
+    while (my $line = <STDIN>) {
+        chomp $line;
+        next if $line eq '';
+        my ($name, $dept, $age) = split /,/, $line;
+        ...
+    }
+
+=== hint
+Inside the loop: print the row with printf, then update
+`$count{$dept}++` and `$sum{$dept} += $age`. For the oldest, keep
+`$oldest_name` and `$oldest_age`, and replace them only when
+`$age > $oldest_age`, so the first person wins a tie.
+
+=== hint
+After the loop:
+
+    print "---\n";
+    for my $d (sort keys %count) {
+        printf "%s: %d crew, average age %.1f\n", $d, $count{$d}, $sum{$d} / $count{$d};
+    }
+    print "---\n";
+    print "Departments: ", join(", ", sort keys %count), "\n";
+
+=== codex
+    my @f = split /,/, $line;            split on a pattern
+    my ($x, $y) = split /:/, $line;      straight into variables
+    split ' ', $line                     on whitespace (awk-style)
+    join(",", @list)                     glue with a separator
+    my $header = <STDIN>;                read & skip one line
+    printf "%-16s|%3d\n", $s, $n;        left-align / right-align columns
+    $sum{$group} += $value; $count{$group}++;   group totals
+
+=== success
+The roster snaps into neat columns. The department summary prints
+underneath, and a little printer on the desk produces a hard copy that
+DROM proudly pins to the wall.
+
+DROM: Parsing CSV into a report: the most-requested script in history.
+
+REAL WORLD: Exports from billing systems, HR tools and monitoring APIs
+are CSV. (For messy CSV with quoted commas, the real tool is the CPAN
+module Text::CSV. For clean data, split is perfect.)
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 08 -- Crew Roster
+# Skip the CSV header, print a formatted table, then per-department
+# stats, the department list, and the oldest crew member.
+
+my $header = <STDIN>;    # read the header line so the loop skips it
+
+my (%count, %sum);
+my ($oldest_name, $oldest_age);
+
+printf "%-16s %-12s %3s\n", 'NAME', 'DEPT', 'AGE';
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    # Your code here:
+
+}
+
+# Print the summary here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $header = <STDIN>;
+my (%count, %sum);
+my ($oldest_name, $oldest_age);
+
+printf "%-16s %-12s %3s\n", 'NAME', 'DEPT', 'AGE';
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    my ($name, $dept, $age) = split /,/, $line;
+    printf "%-16s %-12s %3d\n", $name, $dept, $age;
+    $count{$dept}++;
+    $sum{$dept} += $age;
+    if (!defined $oldest_age || $age > $oldest_age) {
+        ($oldest_name, $oldest_age) = ($name, $age);
+    }
+}
+
+print "---\n";
+for my $d (sort keys %count) {
+    printf "%s: %d crew, average age %.1f\n", $d, $count{$d}, $sum{$d} / $count{$d};
+}
+print "---\n";
+print "Departments: ", join(', ', sort keys %count), "\n";
+print "Oldest: $oldest_name ($oldest_age)\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @depts = qw(engineering medical science logistics security comms);
+    my @cases = ({ name => 'example', stdin => "name,department,age\n"
+        . "Ada Kane,engineering,34\nBilal Okafor,medical,45\nFreya Novak,engineering,29\nChen Silva,science,31\n" });
+    push @cases, { name => 'tie for oldest', stdin => "name,department,age\nNoor Iqbal,comms,52\n\nTeo Reyes,security,52\nUma Sato,comms,23\n" };
+    push @cases, { name => 'one person', stdin => "name,department,age\nWren Achebe,logistics,40\n" };
+    for my $n (1 .. 5) {
+        my $csv = "name,department,age\n";
+        my %used;
+        for (1 .. $g->num(3, 12)) {
+            my $nm = $g->name;
+            next if $used{$nm}++;
+            $csv .= join(',', $nm, $g->pick(@depts), $g->num(19, 66)) . "\n";
+        }
+        push @cases, { name => "random roster #$n", stdin => $csv };
+    }
+    return @cases;
+}

@@ -1,0 +1,153 @@
+=== meta
+title: Crew Badge
+room: the Badge Printer
+sector: 1
+
+=== story
+Inside the airlock, a second door refuses to budge. A slot below it reads
+INSERT CREW BADGE. Next to it sits a badge printer, wires dangling.
+
+DROM: No badge, no entry. The printer's script is gone. It should read a
+DROM: name from its keyboard and print a badge with a neat border that
+DROM: fits the name. Let's rebuild it.
+
+=== lesson
+# Variables (scalars)
+
+A scalar holds ONE value: a number or a string. Scalar variable names
+start with `$`. Declare a variable with `my` the first time you use it:
+
+    my $name  = "Ada";
+    my $count = 3;
+    $count = $count + 1;         # no "my" the second time
+
+# Interpolation
+
+Double-quoted strings replace variables with their values:
+
+    print "Hello, $name!\n";     # Hello, Ada!
+    print 'Hello, $name!\n';     # Hello, $name!\n   (single quotes: literal)
+
+# Joining and repeating strings
+
+    my $full = "Ada" . " " . "Kane";   # . joins (concatenates) strings
+    my $line = "-" x 10;               # x repeats: ----------
+    my $wide = "=" x (3 + 2);          # =====
+
+# Reading input
+
+`<STDIN>` reads ONE line from standard input, the keyboard or whatever
+is piped in. The line includes its newline, so remove it with `chomp`:
+
+    my $name = <STDIN>;    # "Ada Kane\n"
+    chomp $name;           # "Ada Kane"
+
+Forgetting `chomp` is the most common beginner bug: your output gets a
+surprise line break in the middle.
+
+# Handy string functions
+
+    length("Ada Kane")     # 8   (counts characters, spaces too)
+    uc("Ada")              # "ADA"   upper case
+    lc("Ada")              # "ada"   lower case
+    ucfirst("ada")         # "Ada"
+
+A function call can sit inside a calculation: `length($name) + 2`.
+It can't be interpolated inside "quotes", so build the string with `.`:
+
+    print "Name: " . uc($name) . "\n";
+    print "Name: ", uc($name), "\n";      # or pass print a list
+
+=== task
+Read ONE line (a crew member's name) from STDIN and print a badge.
+For the name `Ada Kane` the output must be:
+
+    +----------+
+    | ADA KANE |
+    +----------+
+    Welcome aboard, Ada Kane.
+    Badge width: 12
+
+Rules:
+  - The middle line is `| `, the name in UPPER CASE, then ` |`.
+  - The border is `+`, then dashes, then `+`. It must be exactly as wide
+    as the middle line, so there are length(name) + 2 dashes.
+  - The welcome line uses the name exactly as it was typed.
+  - Badge width is the total width of the badge: length(name) + 4.
+
+The example input is in `input.txt`. The tests use many other names.
+
+=== hint
+Start with:
+
+    my $name = <STDIN>;
+    chomp $name;
+
+Then `length($name)` gives you the number of characters.
+
+=== hint
+Build the border once and print it twice:
+
+    my $border = "+" . ("-" x (length($name) + 2)) . "+";
+
+=== hint
+The middle line: `print "| " . uc($name) . " |\n";`
+The last line: `print "Badge width: ", length($name) + 4, "\n";`
+
+=== codex
+    my $x = 42;  my $s = "text";       # scalars: one value, sigil $
+    "Hi $name\n"                       # interpolation (double quotes only)
+    $a . $b                            # concatenate
+    "-" x 10                           # repeat: ----------
+    my $line = <STDIN>; chomp $line;   # read a line, drop the newline
+    length($s)  uc($s)  lc($s)  ucfirst($s)  lcfirst($s)
+
+=== success
+The printer whirs and spits out a shiny badge. You slide it into the slot.
+The inner door unlocks with a satisfying CLUNK.
+
+DROM: Input, processing, output. That's the shape of nearly every tool.
+
+REAL WORLD: Report formatting is literally what Perl was invented for.
+"Practical Extraction and Report Language" is one of its backronyms.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 02 -- Crew Badge
+# Read a name from STDIN and print a badge (see TASK.txt).
+
+my $name = <STDIN>;
+# Don't forget to remove the newline from $name!
+
+# Your code below:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $name = <STDIN>;
+chomp $name;
+
+my $border = '+' . ('-' x (length($name) + 2)) . '+';
+print "$border\n";
+print '| ' . uc($name) . " |\n";
+print "$border\n";
+print "Welcome aboard, $name.\n";
+print "Badge width: ", length($name) + 4, "\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = ({ name => 'example', stdin => "Ada Kane\n" });
+    for my $n (1 .. 4) {
+        push @cases, { name => "random crew #$n", stdin => $g->name . "\n" };
+    }
+    push @cases, { name => 'very short name', stdin => "Bo\n" },
+                 { name => 'lower-case name', stdin => lc($g->name) . "\n" },
+                 { name => 'long hyphenated name', stdin => "Priya O'Neill-Brennan\n" };
+    return @cases;
+}

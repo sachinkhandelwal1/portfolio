@@ -1,0 +1,211 @@
+=== meta
+title: Redaction Protocol
+room: the Comms Office
+sector: 3
+
+=== story
+The comms office has a red phone, a dusty fern, and a policy poster:
+NO SECRETS LEAVE THIS TOWER. The log bundle for HQ is ready to send...
+and it's full of email addresses, IPs, passwords and a card number.
+
+DROM: Before any log leaves the outpost, it must be scrubbed. Matching
+DROM: finds things, capturing extracts them, and SUBSTITUTION changes
+DROM: them. Perl's s/// is the sharpest knife in the drawer.
+
+=== lesson
+# Substitution: s/PATTERN/REPLACEMENT/
+
+    my $s = "status: FAIL";
+    $s =~ s/FAIL/OK/;            # $s is now "status: OK"
+
+Modifiers:
+
+    s/a/b/g     global: replace EVERY match, not just the first
+    s/a/b/i     case-insensitive
+    s/a/b/r     return a modified COPY, leave the original alone
+    s/a/b/e     the replacement is Perl CODE, evaluated for each match
+
+Captures work in the replacement:
+
+    $date =~ s/(\d\d)\/(\d\d)\/(\d{4})/$3-$1-$2/;   # 11/02/2026 -> 2026-11-02
+
+# Counting replacements
+
+s/// returns the number of substitutions it made, which is handy:
+
+    my $n = ($text =~ s/foo/bar/g);    # how many foos were replaced
+    $total += ($line =~ s/\s+$//);     # works in sums too
+
+# /e: computed replacements
+
+    $line =~ s/(\d+)/$1 * 2/ge;            # double every number
+    $line =~ s/(\w+)/ucfirst($1)/ge;       # Capitalise Every Word
+    $card =~ s/(\d+)(\d{4})/('#' x length $1) . $2/e;   # mask all but last 4
+
+# tr///: translate characters
+
+`tr` swaps characters one-for-one. It doesn't use regexes, and it is
+very fast:
+
+    $s =~ tr/a-z/A-Z/;          # upper-case (like uc)
+    $s =~ tr/\t/ /;             # every tab becomes a space
+    my $digits = ($s =~ tr/0-9//);   # with no replacement: COUNT them
+    $s =~ tr/a-zA-Z//cd;        # c = complement, d = delete: keep only letters
+    $s =~ tr/A-Za-z/N-ZA-Mn-za-m/;   # ROT13 "encryption" (it isn't)
+
+# Order matters
+
+When several substitutions run on the same text, an earlier one can
+change what a later one sees. Apply them in the order the rules say.
+
+=== task
+Read text from STDIN and print it with secrets removed. Apply these
+rules to each line, IN THIS ORDER:
+
+  1. Email addresses become `<email>`. An email is: one or more of
+     `[\w.+-]`, then `@`, then a domain made of `[\w-]+` parts joined
+     by dots (at least one dot).
+  2. IPv4 addresses (four groups of 1-3 digits joined by dots, at word
+     boundaries) keep the first two numbers; the last two become `x`:
+     `10.20.30.40` -> `10.20.x.x`
+  3. `password=VALUE` and `token=VALUE` (key in any case): the value,
+     everything up to the next whitespace, becomes `*****`. Keep the
+     key as written: `Password=hunter2` -> `Password=*****`
+  4. Runs of 12 to 19 digits (at word boundaries) are card numbers:
+     replace every digit except the last 4 with `#`.
+  5. Replace every TAB with a single space, using tr///.
+
+Finally print `Redactions: N`, the total number of replacements made by
+rules 1-4. Example output:
+
+    Contact <email> for access.
+    Login from 10.20.x.x failed for user ada
+    Retry with password=***** then token=*****
+    Card on file: ############1111
+    All quiet on relay 7.
+    Redactions: 5
+
+=== hint
+Process line by line, and add up what each s///g returns:
+
+    my $count = 0;
+    while (my $line = <STDIN>) {
+        $count += ($line =~ s/EMAIL-PATTERN/<email>/g);
+        ...
+        print $line;
+    }
+
+(No chomp needed: you print the line back out with its newline.)
+
+=== hint
+Patterns for rules 1-3:
+
+    s/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/<email>/g
+    s/\b(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}\b/$1.$2.x.x/g
+    s/\b(password|token)=\S+/$1=*****/gi
+
+=== hint
+Rule 4 needs /e so the replacement can compute how many # to use:
+
+    s/\b(\d{8,15})(\d{4})\b/('#' x length $1) . $2/ge
+
+(8 to 15 digits plus the last 4 is 12 to 19 in total.) Rule 5:
+`$line =~ tr/\t/ /;`
+
+=== codex
+    $s =~ s/old/new/;           replace first match
+    s/a/b/g  /i  /r  /e         global, ignore case, return copy, code replacement
+    s/(\w+)@(\w+)/$2:$1/        use captures in the replacement
+    my $n = ($s =~ s/x/y/g);    number of replacements made
+    s/(\d+)/$1*2/ge             computed replacement
+    $s =~ tr/a-z/A-Z/;          translate characters
+    my $n = ($s =~ tr/0-9//);   count characters
+    tr/a-zA-Z//cd               delete everything except letters
+
+=== success
+The scrubbed bundle compresses and queues for transmission. The poster
+on the wall seems to nod approvingly. (It's the fern. The fern moved.)
+
+DROM: You just wrote a data-loss-prevention filter. Big companies pay
+DROM: serious money for those.
+
+REAL WORLD: Scrubbing logs before sharing them with vendors, support
+tickets or public bug reports is a daily chore, and a compliance
+requirement under GDPR and PCI.
+
+=== require
+\btr\s*\W :: Rule 5 must use tr/// to replace the tabs, e.g. $line =~ tr/\t/ /;
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 13 -- Redaction Protocol
+# Scrub each line with rules 1-5 (in order!) and count the redactions.
+
+my $count = 0;
+
+while (my $line = <STDIN>) {
+    # Rule 1: emails -> <email>
+    # $count += ($line =~ s/PATTERN/<email>/g);
+
+    # Rule 2: IPs -> first two numbers kept
+
+    # Rule 3: password= / token= values
+
+    # Rule 4: card numbers (needs /e)
+
+    # Rule 5: tabs -> spaces with tr///
+
+    print $line;
+}
+
+print "Redactions: $count\n";
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $count = 0;
+while (my $line = <STDIN>) {
+    $count += ($line =~ s/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/<email>/g);
+    $count += ($line =~ s/\b(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}\b/$1.$2.x.x/g);
+    $count += ($line =~ s/\b(password|token)=\S+/$1=*****/gi);
+    $count += ($line =~ s/\b(\d{8,15})(\d{4})\b/('#' x length $1) . $2/ge);
+    $line =~ tr/\t/ /;
+    print $line;
+}
+print "Redactions: $count\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = ({ name => 'example', stdin =>
+          "Contact ops\@oasis7.example for access.\n"
+        . "Login from 10.20.30.40 failed for\tuser ada\n"
+        . "Retry with password=hunter2 then token=ab12cd34\n"
+        . "Card on file: 4111111111111111\n"
+        . "All quiet on relay 7.\n" });
+    my $email = sub { lc($g->first_name) . $g->pick('', '.' . lc $g->last_name, $g->num(1, 99), '+ops') . '@'
+                      . $g->pick('oasis7.example', 'hq.example.org', 'mail.relay-3.example', 'corp.example') };
+    my $card  = sub { join '', map { int rand 10 } 1 .. $g->num(12, 19) };
+    my @templates = (
+        sub { 'User ' . $email->() . ' logged in from ' . $g->ip },
+        sub { "Set Password=" . $g->word . $g->num(1, 999) . " for service " . $g->word },
+        sub { "deploy\tTOKEN=" . $g->hexstr(16) . "\tok" },
+        sub { 'Payment ref ' . $card->() . ' approved' },
+        sub { 'Version 1.2.3 rolled out to ' . $g->num(2, 40) . ' nodes' },
+        sub { 'ping ' . $g->ip . ' and ' . $g->ip . ' from ' . $email->() },
+        sub { "order 12345678901 shipped\tsee ticket 42" },
+        sub { 'tokens=3 passwords=none, password=' . $g->hexstr(6) },
+        sub { 'Cards: ' . $card->() . ', ' . $card->() },
+        sub { 'all quiet on relay ' . $g->num(1, 9) },
+    );
+    for my $n (1 .. 6) {
+        my $text = join '', map { $g->pick(@templates)->() . "\n" } 1 .. $g->num(3, 8);
+        push @cases, { name => "random log bundle #$n", stdin => $text };
+    }
+    return @cases;
+}

@@ -1,0 +1,187 @@
+=== meta
+title: Inventory Ledger
+room: the Quartermaster's Cage
+sector: 2
+
+=== story
+Behind a chain-link cage, the quartermaster's ledger screen shows rows
+of question marks. A scanner gun hangs on a hook; its log is a long list
+of item names, one per scan, in no particular order.
+
+DROM: We need totals: how many of each item, and which essentials we
+DROM: have NONE of. Counting things by name is a job for a hash.
+
+=== lesson
+# Hashes
+
+A hash maps keys (strings) to values. Hash variables start with `%`:
+
+    my %stock = (water => 12, rope => 3, medkit => 5);
+
+Get or set ONE value with `$` and braces:
+
+    print $stock{water};      # 12
+    $stock{fuel} = 8;         # add or update a key
+    $stock{rope}++;           # now 4
+
+Key functions:
+
+    keys %stock               # list of keys (in NO particular order!)
+    values %stock             # list of values
+    exists $stock{fuel}       # true if the key is present
+    delete $stock{rope};      # remove a key
+
+# The counting idiom
+
+This one line is half of all Perl ever written:
+
+    my %count;
+    while (my $item = <STDIN>) {
+        chomp $item;
+        $count{$item}++;      # missing keys start as undef, ++ makes it 1
+    }
+
+# Hashes have no order, so sort the keys
+
+    for my $k (sort keys %count) { print "$k: $count{$k}\n" }
+
+`sort` can take a block that compares two values called `$a` and `$b`.
+`<=>` compares numbers and `cmp` compares strings; each returns -1, 0 or 1:
+
+    sort { $a <=> $b } @nums                  # numeric, ascending
+    sort { $b <=> $a } @nums                  # numeric, descending
+    sort { $count{$b} <=> $count{$a} } keys %count    # by count, biggest first
+
+    # biggest count first; ties broken alphabetically:
+    sort { $count{$b} <=> $count{$a} || $a cmp $b } keys %count
+
+(`||` moves on to the second comparison only when the first gives 0, a tie.)
+
+# grep: filter a list
+
+    my @missing = grep { !exists $count{$_} } @required;
+
+Inside the block, `$_` is each element in turn. Keep the ones where the
+block is true.
+
+=== task
+Read scanned item names from STDIN, one per line. Skip blank lines.
+Print one line per distinct item: `item: count`. Sort biggest count
+first; when counts tie, sort alphabetically.
+
+Then print `Unique items: N`, then the essentials you have NONE of.
+The essentials, in this order, are:
+
+    water rations medkit battery filter
+
+Print the missing ones joined with ", " in that order, or `none`.
+Example:
+
+    water: 5
+    medkit: 3
+    rope: 3
+    battery: 1
+    Unique items: 4
+    Missing: rations, filter
+
+=== hint
+Count with a hash:
+
+    my %count;
+    while (my $item = <STDIN>) {
+        chomp $item;
+        next if $item eq '';
+        $count{$item}++;
+    }
+
+=== hint
+Sort the keys by count, then by name:
+
+    for my $item (sort { $count{$b} <=> $count{$a} || $a cmp $b } keys %count) {
+        print "$item: $count{$item}\n";
+    }
+
+`scalar(keys %count)` is the number of unique items.
+
+=== hint
+    my @essentials = qw(water rations medkit battery filter);
+    my @missing = grep { !exists $count{$_} } @essentials;
+    print "Missing: ", (@missing ? join(", ", @missing) : "none"), "\n";
+
+=== codex
+    my %h = (k1 => 'v1', k2 => 'v2');
+    $h{key}   $h{key} = 1;   $h{key}++
+    keys %h   values %h   exists $h{k}   delete $h{k}
+    $count{$thing}++                         the counting idiom
+    sort { $a <=> $b } (numbers)   sort { $a cmp $b } (strings)
+    sort { $h{$b} <=> $h{$a} || $a cmp $b } keys %h     by value, then key
+    grep { COND using $_ } @list              filter a list
+
+=== success
+The ledger fills in, row after row. A red banner flashes for the missing
+essentials and DROM files a supply request with HQ (well, it will, once
+the uplink works).
+
+DROM: Count, sort, report. That's three-quarters of every log analyser.
+
+REAL WORLD: "$count{$key}++" is how you find the top IPs hitting a server,
+the commonest error messages, the users using the most disk...
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 07 -- Inventory Ledger
+# Count each item, print counts (biggest first, ties alphabetical),
+# then the number of unique items and the missing essentials.
+
+my @essentials = qw(water rations medkit battery filter);
+my %count;
+
+while (my $item = <STDIN>) {
+    chomp $item;
+    # Your code here:
+
+}
+
+# Print the report here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my @essentials = qw(water rations medkit battery filter);
+my %count;
+
+while (my $item = <STDIN>) {
+    chomp $item;
+    next if $item eq '';
+    $count{$item}++;
+}
+
+for my $item (sort { $count{$b} <=> $count{$a} || $a cmp $b } keys %count) {
+    print "$item: $count{$item}\n";
+}
+print "Unique items: ", scalar(keys %count), "\n";
+my @missing = grep { !exists $count{$_} } @essentials;
+print "Missing: ", (@missing ? join(', ', @missing) : 'none'), "\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @pool = qw(water rations medkit battery filter rope fuel seeds fuse visor antenna);
+    my @cases = (
+        { name => 'example', stdin => join('', map { "$_\n" }
+            qw(water medkit rope water battery rope medkit water water rope medkit water)) },
+        { name => 'everything stocked', stdin => join('', map { "$_\n" }
+            qw(filter water battery rations medkit filter), '', 'medkit') },
+        { name => 'all ties', stdin => "rope\nfuel\nseeds\n" },
+    );
+    for my $n (1 .. 5) {
+        my @list = map { $g->chance(0.08) ? '' : $g->pick(@pool) } 1 .. $g->num(4, 25);
+        push @cases, { name => "random scan log #$n", stdin => join('', map { "$_\n" } @list) };
+    }
+    return @cases;
+}

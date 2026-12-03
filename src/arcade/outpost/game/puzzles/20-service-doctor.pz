@@ -1,0 +1,286 @@
+=== meta
+title: Service Doctor
+room: the Control Desk
+sector: 4
+timeout: 25
+check_exit: 1
+
+=== story
+The Machine Room's control desk lists the outpost's services: web,
+cache, mailer, telemetry... Some show green, some red. The watchdog that
+used to restart crashed services is, naturally, also crashed.
+
+DROM: Perl's superpower as glue: running OTHER programs, reading what
+DROM: they say, and acting on their exit codes. I've put the outpost's
+DROM: service controller, svcctl.pl, in your folder. Your watchdog
+DROM: will drive it.
+
+=== lesson
+# Exit codes: how programs report success
+
+Every program ends with a number. 0 means success; anything else means
+something went wrong, and the number often says what. Your scripts set
+it with `exit 2;` (and `die` exits with a non-zero code).
+
+# system: run a command, wait, get the status
+
+    my $rc = system($^X, 'svcctl.pl', 'restart', 'web');
+    my $code = $? >> 8;          # the program's exit code
+    if ($code == 0) { print "restarted\n" }
+
+  - The LIST form `system($prog, @args)` passes arguments directly,
+    with no shell involved, so names with spaces or odd characters are
+    safe. The single-string form `system("cmd $arg")` goes through a
+    shell, which is dangerous with untrusted input.
+  - After it runs, `$?` holds the raw status. `$? >> 8` is the exit code.
+  - The command's output goes straight to your screen.
+
+`$^X` is the path of the perl running YOUR script. Use it to run other
+Perl scripts, so you don't depend on `perl` being on the PATH (on
+Windows, it often isn't).
+
+# Backticks: capture the output
+
+    my $out = `"$^X" svcctl.pl status web`;   # runs via the shell, returns stdout
+    my $code = $? >> 8;                        # works after backticks too
+    chomp $out;
+
+    my @lines = `some-command`;                # list context: one element per line
+
+`qx{...}` is the same as backticks. Quote paths that might contain
+spaces.
+
+# Safer capture: a pipe from a list
+
+    open(my $p, '-|', $^X, 'svcctl.pl', 'status', $name) or die "Cannot run: $!";
+    my $out = do { local $/; <$p> };
+    close $p;                          # close waits, then sets $?
+    my $code = $? >> 8;
+
+Same result as backticks, but with no shell: the professional choice.
+
+# Environment and current directory
+
+    $ENV{PATH}         # environment variables
+    use Cwd; getcwd()  # current directory
+    chdir $dir or die "...: $!";
+
+=== task
+`svcctl.pl` (in your folder) is the service controller:
+
+    perl svcctl.pl status NAME   prints "NAME: running (uptime 3d)",
+                                 "NAME: stopped" or "NAME: unknown service"
+                                 exit codes: 0 running, 3 stopped, 4 unknown
+    perl svcctl.pl restart NAME  prints nothing
+                                 exit codes: 0 restarted, 1 failed
+
+Write a watchdog. For each service in `services.txt` (one per line, skip
+blanks and lines starting with #), in order:
+
+  - run `status`, capturing its output and exit code
+  - exit 0: print `OK` and the name with its uptime from the output
+  - exit 3: run `restart`. Exit 0 -> `FIXED`, otherwise -> `FAILED`
+  - exit 4: print `UNKNOWN`
+
+Use `printf "%-8s %s\n"` for each line, then a summary:
+
+    OK       web (uptime 3d)
+    FIXED    cache
+    FAILED   mailer
+    UNKNOWN  printer
+    Summary: 1 ok, 1 fixed, 1 failed, 1 unknown
+
+Your script's own exit code must be 0 if nothing FAILED or was UNKNOWN,
+otherwise 2. Run svcctl.pl with `$^X`. Don't restart healthy services:
+svcctl.pl logs every call it receives, and DROM checks that log.
+
+=== hint
+Reading the service list and checking status:
+
+    open(my $fh, '<', 'services.txt') or die "Cannot open services.txt: $!";
+    while (my $name = <$fh>) {
+        chomp $name;
+        next if $name eq '' || $name =~ /^#/;
+        my $out  = `"$^X" svcctl.pl status $name`;
+        my $code = $? >> 8;
+        ...
+    }
+
+=== hint
+Pull the uptime out of the captured output with a capture group:
+
+    if ($code == 0) {
+        my ($up) = $out =~ /uptime (\S+?)\)/;
+        printf "%-8s %s\n", 'OK', "$name (uptime $up)";
+        $ok++;
+    }
+
+=== hint
+Restarting:
+
+    elsif ($code == 3) {
+        system($^X, 'svcctl.pl', 'restart', $name);
+        if ($? >> 8 == 0) { printf "%-8s %s\n", 'FIXED', $name; $fixed++ }
+        else              { printf "%-8s %s\n", 'FAILED', $name; $failed++ }
+    }
+
+At the end: `exit(($failed || $unknown) ? 2 : 0);`
+
+=== codex
+    system($^X, 'script.pl', @args);     run, wait (list form = no shell)
+    my $code = $? >> 8;                  exit code of the last command
+    my $out = `"$^X" script.pl arg`;     capture stdout (via the shell)
+    my @lines = qx{cmd};                 one element per line
+    open(my $p, '-|', $prog, @args);     capture without a shell
+    close $p; my $code = $? >> 8;        close sets $?
+    $^X                                  path to the running perl
+    exit 2;                              your own exit code (0 = success)
+    $ENV{NAME}                           environment variables
+
+=== success
+The control desk's red lights turn green one by one; the broken mailer
+stays red, flagged for a human. Your watchdog exits with code 2, and
+the outpost's (still offline) pager would have woken someone. Perfect.
+
+DROM: Exit codes are an API. Every tool in ops speaks it: cron, CI,
+DROM: monitoring, shells. The Machine Room is restored!
+
+REAL WORLD: Nagios-style health checks, deploy scripts and "restart it
+if it's down" watchdogs are glue code exactly like this. Next, in the
+Launch Bay: DevOps automation.
+
+=== require
+\$\^X :: Run svcctl.pl with $^X (the perl running your script), e.g. system($^X, 'svcctl.pl', 'restart', $name);
+\$\? :: Use $? (shifted right by 8) to read svcctl.pl's exit code.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 20 -- Service Doctor
+# For each service in services.txt: status -> OK / restart -> FIXED or
+# FAILED / UNKNOWN. Then print the summary and exit 0 or 2.
+
+my ($ok, $fixed, $failed, $unknown) = (0, 0, 0, 0);
+
+open(my $fh, '<', 'services.txt') or die "Cannot open services.txt: $!";
+while (my $name = <$fh>) {
+    chomp $name;
+    next if $name eq '' || $name =~ /^#/;
+
+    my $out  = `"$^X" svcctl.pl status $name`;    # capture the output
+    my $code = $? >> 8;                             # and the exit code
+
+    # Your code here:
+
+}
+close $fh;
+
+print "Summary: $ok ok, $fixed fixed, $failed failed, $unknown unknown\n";
+# Exit with the right code here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my ($ok, $fixed, $failed, $unknown) = (0, 0, 0, 0);
+
+open(my $fh, '<', 'services.txt') or die "Cannot open services.txt: $!";
+while (my $name = <$fh>) {
+    chomp $name;
+    next if $name eq '' || $name =~ /^#/;
+    my $out  = `"$^X" svcctl.pl status $name`;
+    my $code = $? >> 8;
+    if ($code == 0) {
+        my ($up) = $out =~ /uptime (\S+?)\)/;
+        printf "%-8s %s\n", 'OK', "$name (uptime $up)";
+        $ok++;
+    }
+    elsif ($code == 3) {
+        system($^X, 'svcctl.pl', 'restart', $name);
+        if ($? >> 8 == 0) { printf "%-8s %s\n", 'FIXED', $name;  $fixed++ }
+        else              { printf "%-8s %s\n", 'FAILED', $name; $failed++ }
+    }
+    else {
+        printf "%-8s %s\n", 'UNKNOWN', $name;
+        $unknown++;
+    }
+}
+close $fh;
+
+print "Summary: $ok ok, $fixed fixed, $failed failed, $unknown unknown\n";
+exit(($failed || $unknown) ? 2 : 0);
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $svcctl = <<'PERL';
+#!/usr/bin/perl
+# svcctl.pl -- Outpost Oasis-7 service controller (don't edit me!)
+#   perl svcctl.pl status NAME    exit 0 running, 3 stopped, 4 unknown
+#   perl svcctl.pl restart NAME   exit 0 restarted, 1 failed, 4 unknown
+use strict;
+use warnings;
+
+my ($cmd, $name) = @ARGV;
+die "usage: svcctl.pl status|restart NAME\n" unless defined $cmd && defined $name;
+
+open(my $log, '>>', 'actions.log') or die "svcctl: cannot write actions.log: $!\n";
+print $log "$cmd $name\n";
+close $log;
+
+my $file = "state/$name";
+if (!-e $file) {
+    print "$name: unknown service\n" if $cmd eq 'status';
+    exit 4;
+}
+open(my $in, '<', $file) or die "svcctl: cannot read $file: $!\n";
+my $state = <$in> // '';
+close $in;
+chomp $state;
+
+if ($cmd eq 'status') {
+    if ($state =~ /^running (\S+)/) { print "$name: running (uptime $1)\n"; exit 0 }
+    print "$name: stopped\n";
+    exit 3;
+}
+if ($cmd eq 'restart') {
+    exit 1 if $state eq 'broken';
+    open(my $out, '>', $file) or die "svcctl: cannot write $file: $!\n";
+    print $out "running 0m\n";
+    close $out;
+    exit 0;
+}
+die "svcctl: unknown command '$cmd'\n";
+PERL
+    my @cases = ({
+        name    => 'example',
+        compare => '*',
+        files   => {
+            'svcctl.pl'    => $svcctl,
+            'services.txt' => "# outpost services\nweb\ncache\n\nmailer\nprinter\n",
+            'state/web'    => "running 3d\n",
+            'state/cache'  => "stopped\n",
+            'state/mailer' => "broken\n",
+            'state/telemetry' => "running 12h\n",
+        },
+    });
+    push @cases, { name => 'everything healthy', compare => '*', files => {
+        'svcctl.pl' => $svcctl, 'services.txt' => "web\ndns\n",
+        'state/web' => "running 40d\n", 'state/dns' => "running 2h\n" } };
+    my @names = qw(web cache mailer telemetry dns uplink db queue scheduler backup);
+    for my $n (1 .. 4) {
+        my %files = ('svcctl.pl' => $svcctl);
+        my @list = $g->sample($g->num(2, 6), @names);
+        for my $s (@list) {
+            my $kind = $g->pick(qw(running running stopped stopped broken unknown));
+            next if $kind eq 'unknown';
+            $files{"state/$s"} = $kind eq 'running' ? 'running ' . $g->num(1, 99) . $g->pick(qw(m h d)) . "\n" : "$kind\n";
+        }
+        $files{'services.txt'} = join '', map { "$_\n" } @list;
+        push @cases, { name => "random service map #$n", compare => '*', files => \%files };
+    }
+    return @cases;
+}

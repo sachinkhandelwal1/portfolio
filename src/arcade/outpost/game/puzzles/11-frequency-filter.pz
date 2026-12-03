@@ -1,0 +1,201 @@
+=== meta
+title: Frequency Filter
+room: the Signal Tower base
+sector: 3
+
+=== story
+The Signal Tower rises from the dunes like a needle. Inside its base, a
+receiver spits out a stream of call signs from field units, mixed with
+static, garbage and corrupted fragments.
+
+DROM: Only well-formed call signs may be relayed. Checking a string's
+DROM: SHAPE is what regular expressions are for, and Perl's regexes are
+DROM: so good that every other language copied them.
+
+=== lesson
+# Matching
+
+`=~` applies a pattern (between slashes) to a string. It's true if the
+pattern matches anywhere in the string:
+
+    if ($line =~ /ERROR/) { print "found an error\n" }
+    if ($line !~ /ok/)    { print "no ok here\n" }      # does NOT match
+
+# The building blocks
+
+    .          any character (except newline)
+    \d         a digit 0-9          \D  a non-digit
+    \w         a word char: letter, digit or _          \W  the opposite
+    \s         whitespace: space, tab, newline          \S  the opposite
+    [A-Z]      one character from a class (here: a capital letter)
+    [aeiou]    one of these characters      [^0-9]  anything EXCEPT these
+    \.  \-  \/ a literal dot, dash, slash (backslash removes the magic)
+
+# How many? Quantifiers
+
+    a?         0 or 1 a          a*   0 or more        a+   1 or more
+    a{3}       exactly 3         a{2,4}   2 to 4       a{2,}  2 or more
+
+# Anchors: WHERE it matches
+
+    ^          start of the string
+    $          end of the string
+    \b         a word boundary
+
+    "XKCD-1234-oops" =~ /[A-Z]{4}-\d{4}/      # true: matches inside
+    "XKCD-1234-oops" =~ /^[A-Z]{4}-\d{4}$/    # false: must be the WHOLE line
+
+To validate a whole line, anchor both ends with ^ and $.
+
+# Groups and alternatives
+
+    /^(?:GET|POST)$/       # GET or POST.  (?: ) groups without capturing
+    /^\d{3}(?:-\d{2})?$/   # 3 digits, optionally followed by -NN
+
+# Modifiers
+
+    /error/i    case-insensitive
+    /x          lets you add spaces and comments inside the pattern
+
+# The default variable
+
+Many things work on `$_` when you don't name a variable:
+
+    for (@lines) { print if /^#/ }     # same as: print $_ if $_ =~ /^#/
+
+=== task
+Read lines from STDIN (skip blank lines). A valid call sign is, for the
+WHOLE line:
+
+  - 2 or 3 capital letters
+  - a dash `-`
+  - 3 or 4 digits
+  - optionally, a slash and `M` or `P` (mobile / portable), like `/M`
+
+Print every valid line in order, then two summary lines:
+
+    KX-1234
+    AB-901/M
+    QRT-4412/P
+    CQD-7777
+    Valid: 4 of 9
+    Mobile: 1
+
+`Valid: N of M` counts the valid lines out of all non-blank lines.
+`Mobile` counts the valid call signs that end in `/M`.
+Watch out for lower-case letters, extra spaces, and too many digits!
+
+=== hint
+Read with a while loop, chomp, skip blanks, count every other line.
+Then test the line with one anchored pattern:
+
+    if ($line =~ /^...$/) { ... }
+
+=== hint
+Build the pattern piece by piece:
+
+    [A-Z]{2,3}     2-3 capital letters
+    -              a dash
+    \d{3,4}        3-4 digits
+    (?:\/[MP])?    optional: slash then M or P
+
+=== hint
+    if ($line =~ /^[A-Z]{2,3}-\d{3,4}(?:\/[MP])?$/) {
+        print "$line\n";
+        $valid++;
+        $mobile++ if $line =~ /\/M$/;
+    }
+
+=== codex
+    $s =~ /pattern/       match?        $s !~ /pattern/   no match?
+    .  \d \w \s  (\D \W \S)    any, digit, word char, whitespace
+    [A-Z] [^0-9]          character class / negated class
+    ? * + {n} {n,m}       quantifiers
+    ^ $ \b                start, end, word boundary
+    (?:a|b)               group with alternatives
+    /i  /x                case-insensitive, extended (spaces & comments)
+    \. \/ \-              literal special characters
+
+=== success
+The relay crackles. Clean call signs flow up to the tower's antenna
+while the garbage drops silently into the bit bucket.
+
+DROM: One line of pattern did the work of twenty lines of if statements.
+
+REAL WORLD: Validating input (hostnames, ticket IDs, version numbers,
+email-ish strings) and filtering log lines is regex work, every day.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 11 -- Frequency Filter
+# Print only valid call signs, then "Valid: N of M" and "Mobile: N".
+
+my ($total, $valid, $mobile) = (0, 0, 0);
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    $total++;
+    # Your code here: if $line matches the call-sign pattern...
+
+}
+
+print "Valid: $valid of $total\n";
+print "Mobile: $mobile\n";
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my ($total, $valid, $mobile) = (0, 0, 0);
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    $total++;
+    if ($line =~ /^[A-Z]{2,3}-\d{3,4}(?:\/[MP])?$/) {
+        print "$line\n";
+        $valid++;
+        $mobile++ if $line =~ /\/M$/;
+    }
+}
+print "Valid: $valid of $total\n";
+print "Mobile: $mobile\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = ({ name => 'example', stdin => join('', map { "$_\n" }
+        'KX-1234', 'kx-1234', 'AB-901/M', 'ZZZ-12', 'QRT-4412/P', 'AB-9012/X', ' AB-123', 'NOPE', 'CQD-7777') });
+    my $valid = sub {
+        my $s = join('', map { chr(65 + int rand 26) } 1 .. $g->num(2, 3)) . '-' . join('', map { int rand 10 } 1 .. $g->num(3, 4));
+        $s .= $g->pick('/M', '/P') if $g->chance(0.4);
+        return $s;
+    };
+    my @breakers = (
+        sub { lc $_[0] },
+        sub { "$_[0] " },
+        sub { " $_[0]" },
+        sub { $_[0] =~ s/-//r },
+        sub { $_[0] =~ s/(\d)/$1$1$1/r },
+        sub { "A$_[0]A" },
+        sub { $_[0] =~ s{(/[MP])?$}{/Q}r },
+        sub { $_[0] =~ s/^[A-Z]+/X/r },
+        sub { $_[0] =~ s/-/_/r },
+        sub { "$_[0]/MM" },
+        sub { $_[0] =~ s/\d$/x/r },
+    );
+    for my $n (1 .. 6) {
+        my @lines;
+        for (1 .. $g->num(5, 14)) {
+            my $s = $valid->();
+            $s = $g->pick(@breakers)->($s) if $g->chance(0.45);
+            push @lines, $g->chance(0.07) ? '' : $s;
+        }
+        push @cases, { name => "random transmission #$n", stdin => join('', map { "$_\n" } @lines) };
+    }
+    return @cases;
+}

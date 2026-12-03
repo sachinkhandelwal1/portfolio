@@ -1,0 +1,317 @@
+=== meta
+title: Manifest Validator
+room: the Drone Hangar
+sector: 5
+check_exit: 1
+
+=== story
+In the hangar, the drone fleet waits for its deployment manifest: a
+JSON file describing each service to launch, its container image,
+how many replicas and which ports. Last night a bad manifest crashed
+the scheduler and grounded every drone.
+
+DROM: JSON is how modern systems talk: APIs, Kubernetes, cloud tools,
+DROM: CI configs. Perl ships with JSON::PP, so no install needed. We'll
+DROM: validate every service, report every problem, and write a summary
+DROM: that other tools can read.
+
+=== lesson
+# JSON <-> Perl data
+
+    use JSON::PP;
+
+    my $data = decode_json($json_text);      # JSON text -> Perl data
+    my $text = encode_json($data);           # Perl data -> JSON text
+
+The mapping is exactly the data structures you know:
+
+    JSON object  {"a": 1}      ->  hash reference      $data->{a}
+    JSON array   [1, 2, 3]     ->  array reference     $data->[0]
+    "string", 42, 4.5          ->  plain scalars
+    true / false               ->  objects that act like 1 / 0
+    null                       ->  undef
+
+So `$m->{services}[0]{ports}[1]` walks into nested JSON. (Between
+brackets, the arrows are optional.)
+
+# Pretty, stable output
+
+    my $json = JSON::PP->new->pretty->canonical;
+    print $json->encode({ valid => \@ok, total => 3 });
+
+`pretty` indents the output; `canonical` sorts the keys, so the output
+is the same every time. (Hash order is random in Perl!)
+
+# Catching errors with eval
+
+`decode_json` dies on invalid JSON. `eval { }` catches the die, and the
+error message lands in `$@`:
+
+    my $data = eval { decode_json($text) };
+    if (!defined $data) {
+        print "ERROR: bad JSON: $@";
+        exit 2;
+    }
+
+This is Perl's try/catch. (Perl 5.34+ also has a real `try`/`catch`
+feature, and CPAN has Try::Tiny, but `eval` works everywhere.)
+
+# Checking types
+
+    ref($x) eq 'HASH'      # is it a hash ref?
+    ref($x) eq 'ARRAY'     # an array ref?
+    !ref($x)               # a plain scalar?
+
+    sub is_int_between {
+        my ($n, $lo, $hi) = @_;
+        return defined $n && !ref $n && $n =~ /^\d+$/ && $n >= $lo && $n <= $hi;
+    }
+
+Validate data from outside with paranoia. Fields may be missing, or the
+wrong type entirely.
+
+=== task
+`perl solve.pl deploy.json` validates a manifest shaped like:
+
+    { "services": [ { "name": "uplink", "image": "oasis/uplink:2.4.1",
+                      "replicas": 3, "ports": [443, 8443] }, ... ] }
+
+If the file isn't valid JSON, print
+`ERROR: deploy.json is not valid JSON` (using the actual file name)
+and exit 2. If it has no `services` array, print
+`ERROR: no services list` and exit 2.
+
+Check each service, collecting errors in THIS order:
+
+  1. name:     missing -> `name missing`; must match ^[a-z][a-z0-9-]*$
+               otherwise `name 'X' invalid`
+  2. image:    missing -> `image missing`; no `:` ->
+               `image 'X' has no tag`; tag (text after the last `:`)
+               is `latest` -> `image tag 'latest' not allowed`
+  3. replicas: must be an integer 1-10 -> `replicas must be 1-10`
+  4. ports:    optional list. Each port must be an integer 1-65535 ->
+               `port X invalid`. A valid port already used by an earlier
+               port (any service) -> `port X already used`.
+
+Print `ok   NAME` for a valid service, or `FAIL NAME: err1; err2`.
+If the name is missing, show `#N` (its 1-based position) instead.
+Then `Valid: X of Y`. Example:
+
+    ok   uplink
+    FAIL telemetry: image tag 'latest' not allowed
+    FAIL Drone_Control: name 'Drone_Control' invalid; image 'oasis/drones' has no tag; replicas must be 1-10
+    FAIL #4: name missing; port 443 already used
+    FAIL beacon: port 70000 invalid
+    Valid: 1 of 5
+
+Also write `summary.json`:
+
+    {"valid": [names...], "invalid": [names...], "total_replicas": N}
+
+(names as printed, in order; total of the VALID services' replicas).
+Exit 0 if all services are valid, otherwise 1.
+
+=== hint
+Load and guard:
+
+    use JSON::PP;
+    my $file = shift @ARGV;
+    open(my $fh, '<', $file) or die "Cannot open $file: $!";
+    my $text = do { local $/; <$fh> };
+    my $m = eval { decode_json($text) };
+    if (!defined $m) { print "ERROR: $file is not valid JSON\n"; exit 2 }
+    if (ref $m ne 'HASH' || ref $m->{services} ne 'ARRAY') { print "ERROR: no services list\n"; exit 2 }
+
+=== hint
+Loop with an index so you can show `#N`:
+
+    my %used;
+    for my $i (0 .. $#{ $m->{services} }) {
+        my $s = $m->{services}[$i];
+        my @err;
+        my $name = $s->{name} // "#" . ($i + 1);
+        ...
+    }
+
+`$#{ $aref }` is the last index of an array reference.
+
+=== hint
+Ports:
+
+    for my $p (@{ $s->{ports} || [] }) {
+        if (!is_int_between($p, 1, 65535)) { push @err, "port $p invalid" }
+        elsif ($used{$p}++)                { push @err, "port $p already used" }
+    }
+
+Writing the summary:
+
+    open(my $out, '>', 'summary.json') or die "Cannot write summary.json: $!";
+    print $out JSON::PP->new->pretty->canonical->encode(
+        { valid => \@valid, invalid => \@invalid, total_replicas => $total });
+    close $out;
+
+=== codex
+    use JSON::PP;
+    my $d = decode_json($text);   my $t = encode_json($d);
+    JSON::PP->new->pretty->canonical->encode($d)   readable, stable
+    object -> hashref   array -> arrayref   null -> undef
+    my $r = eval { risky() };  if ($@) { ... }      catch errors
+    ref($x) eq 'HASH' / 'ARRAY'                     type checks
+    $#{ $aref }   @{ $h->{list} || [] }             last index; safe deref
+    $m->{services}[0]{ports}[1]                     nested access
+
+=== success
+The validator rejects last night's manifest, catching the duplicate port
+that crashed the scheduler. You fix it, re-run: all green, exit 0. The
+summary.json feeds straight into the launch dashboard.
+
+DROM: Read JSON, validate it, write JSON. That's 90% of "integrating
+DROM: with an API".
+
+REAL WORLD: Policy checks on Kubernetes manifests, Terraform plans and
+CI configs (like conftest or kubeval) are exactly this: parse,
+validate, report, exit non-zero to block a bad deploy.
+
+=== require
+JSON::PP :: Use the JSON::PP module (use JSON::PP;) to parse the manifest.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+use JSON::PP;
+
+# ROOM 23 -- Manifest Validator
+# perl solve.pl deploy.json
+
+sub is_int_between {
+    my ($n, $lo, $hi) = @_;
+    return defined $n && !ref $n && $n =~ /^\d+$/ && $n >= $lo && $n <= $hi;
+}
+
+my $file = shift @ARGV // 'deploy.json';
+open(my $fh, '<', $file) or die "Cannot open $file: $!";
+my $text = do { local $/; <$fh> };
+close $fh;
+
+# 1. Decode with eval { decode_json($text) } and handle the two ERROR cases.
+
+# 2. Validate each service, print ok/FAIL lines and the Valid line.
+
+# 3. Write summary.json and exit with the right code.
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+use JSON::PP;
+
+sub is_int_between {
+    my ($n, $lo, $hi) = @_;
+    return defined $n && !ref $n && $n =~ /^\d+$/ && $n >= $lo && $n <= $hi;
+}
+
+my $file = shift @ARGV // 'deploy.json';
+open(my $fh, '<', $file) or die "Cannot open $file: $!";
+my $text = do { local $/; <$fh> };
+close $fh;
+
+my $m = eval { decode_json($text) };
+if (!defined $m) {
+    print "ERROR: $file is not valid JSON\n";
+    exit 2;
+}
+if (ref $m ne 'HASH' || ref $m->{services} ne 'ARRAY') {
+    print "ERROR: no services list\n";
+    exit 2;
+}
+
+my (%used, @valid, @invalid);
+my $total = 0;
+for my $i (0 .. $#{ $m->{services} }) {
+    my $s = $m->{services}[$i];
+    my @err;
+    my $name = $s->{name} // '#' . ($i + 1);
+
+    if (!defined $s->{name})                       { push @err, 'name missing' }
+    elsif ($s->{name} !~ /^[a-z][a-z0-9-]*$/)      { push @err, "name '$s->{name}' invalid" }
+
+    my $img = $s->{image};
+    if (!defined $img)                             { push @err, 'image missing' }
+    elsif ($img !~ /:/)                            { push @err, "image '$img' has no tag" }
+    elsif ((split /:/, $img)[-1] eq 'latest')      { push @err, "image tag 'latest' not allowed" }
+
+    push @err, 'replicas must be 1-10' unless is_int_between($s->{replicas}, 1, 10);
+
+    for my $p (@{ $s->{ports} || [] }) {
+        if (!is_int_between($p, 1, 65535)) { push @err, "port $p invalid" }
+        elsif ($used{$p}++)                { push @err, "port $p already used" }
+    }
+
+    if (@err) {
+        print "FAIL $name: ", join('; ', @err), "\n";
+        push @invalid, $name;
+    }
+    else {
+        print "ok   $name\n";
+        push @valid, $name;
+        $total += $s->{replicas};
+    }
+}
+print "Valid: ", scalar(@valid), " of ", scalar(@{ $m->{services} }), "\n";
+
+open(my $out, '>', 'summary.json') or die "Cannot write summary.json: $!";
+print $out JSON::PP->new->pretty->canonical->encode(
+    { valid => \@valid, invalid => \@invalid, total_replicas => $total });
+close $out;
+
+exit(@invalid ? 1 : 0);
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $ex = <<'EOF';
+{
+  "services": [
+    { "name": "uplink", "image": "oasis/uplink:2.4.1", "replicas": 3, "ports": [443, 8443] },
+    { "name": "telemetry", "image": "oasis/telemetry:latest", "replicas": 2, "ports": [9100] },
+    { "name": "Drone_Control", "image": "oasis/drones", "replicas": 0 },
+    { "image": "oasis/cache:7.2", "replicas": 1, "ports": [6379, 443] },
+    { "name": "beacon", "image": "oasis/beacon:1.0", "replicas": 1, "ports": [70000] }
+  ]
+}
+EOF
+    my @cases = (
+        { name => 'example', args => ['deploy.json'], files => { 'deploy.json' => $ex }, compare => '*', compare_json => ['summary.json'] },
+        { name => 'broken JSON (trailing comma)', args => ['fleet.json'], compare => '*',
+          files => { 'fleet.json' => qq({ "services": [ { "name": "x", "image": "a:1", "replicas": 1, } ] }\n) } },
+        { name => 'valid JSON but no services list', args => ['deploy.json'], compare => '*',
+          files => { 'deploy.json' => qq({ "jobs": [] }\n) } },
+        { name => 'all valid', args => ['deploy.json'], compare => '*', compare_json => ['summary.json'],
+          files => { 'deploy.json' => qq({"services":[{"name":"api","image":"oasis/api:1.0","replicas":10,"ports":[80]},)
+                                     . qq({"name":"worker-2","image":"registry/oasis/worker:3.1.4","replicas":1}]}\n) } },
+    );
+    my $json = JSON::PP->new->canonical;
+    for my $n (1 .. 4) {
+        my @svcs;
+        for (1 .. $g->num(2, 7)) {
+            my %s;
+            my $r = rand;
+            $s{name} = $r < 0.80 ? $g->pick($g->word, $g->word . '-' . $g->num(1, 9))
+                     : $r < 0.95 ? $g->pick(ucfirst $g->word, '9lives', 'web_api', 'api.v2') : undef;
+            delete $s{name} unless defined $s{name};
+            $r = rand;
+            $s{image} = 'oasis/' . $g->word . ($r < 0.80 ? $g->pick(':1.' . $g->num(0, 9), ':2.0.1', ':v3')
+                                             : $r < 0.90 ? ':latest' : '') unless $r > 0.96;
+            $r = rand;
+            $s{replicas} = $r < 0.80 ? $g->num(1, 10) : $g->pick(0, 11, 2.5) unless $r > 0.95;
+            $s{ports} = [ map { $g->chance(0.85) ? $g->pick(80, 443, 8080, 9100, 6379, $g->num(1000, 9999))
+                                                 : $g->pick(0, 70000, 65536) } 1 .. $g->num(0, 3) ]
+                if $g->chance(0.8);
+            push @svcs, \%s;
+        }
+        push @cases, { name => "random manifest #$n", args => ['deploy.json'], compare => '*', compare_json => ['summary.json'],
+                       files => { 'deploy.json' => $json->encode({ services => \@svcs }) . "\n" } };
+    }
+    return @cases;
+}

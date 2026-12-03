@@ -1,0 +1,286 @@
+=== meta
+title: User Audit
+room: the Security Console
+sector: 4
+
+=== story
+Behind a glass partition, the security console shows a warning:
+UNAUTHORIZED LOGIN ATTEMPT -- ACCOUNT "toor". Nobody at the outpost
+is called toor. That's "root" spelled backwards: an old trick for
+hiding a second superuser account.
+
+DROM: The outpost's servers keep their accounts in /etc/passwd and
+DROM: /etc/group, like every Unix system. I've copied both files here.
+DROM: Time for a security audit: who exists, who's a superuser, who
+DROM: shares an ID, and who has admin rights.
+
+=== lesson
+# /etc/passwd
+
+One account per line, seven fields separated by colons:
+
+    ada:x:1000:1000:Ada Kane,Room 4,,:/home/ada:/bin/bash
+    |name|pw|uid|gid|GECOS (comment)   |home     |login shell
+
+  - UID 0 is root, the superuser. ANY account with UID 0 is root.
+  - UIDs 1000 and up are normally humans; lower ones are services.
+    65534 is the special "nobody" account.
+  - A shell of `/usr/sbin/nologin` or `/bin/false` means the account
+    can't log in interactively.
+
+# /etc/group
+
+    sudo:x:27:ada,bilal
+    |name|pw|gid|members (comma-separated, may be EMPTY)
+
+On Debian/Ubuntu the `sudo` group grants admin rights; on Red Hat it's
+`wheel`.
+
+# split and trailing empty fields
+
+`split` silently DROPS empty fields at the end of a line:
+
+    my @f = split /:/, "audio:x:29:";       # 3 fields, not 4!
+    my @f = split /:/, "audio:x:29:", -1;   # 4 fields; the last is ''
+
+A negative limit (`-1`) keeps them. Without it, `$members` would be
+undef and warnings would fire.
+
+# Uniqueness with a %seen hash
+
+    my %seen;
+    my @unique = grep { !$seen{$_}++ } @names;
+
+The first time a name is seen, `$seen{$_}++` returns 0, which is false,
+so `!` makes it true and grep keeps it. After that it returns 1, 2, ...,
+so later copies are dropped. A famous idiom!
+
+# Grouping: hash of arrays
+
+    push @{ $by_uid{$uid} }, $name;
+    for my $uid (sort { $a <=> $b } keys %by_uid) {
+        my @names = @{ $by_uid{$uid} };
+        print "$uid is shared!\n" if @names > 1;
+    }
+
+On a real Linux box, `getpwent()`, `getpwnam()` and `getgrnam()` read
+these databases for you. Parsing the files yourself works everywhere,
+including on copies sent to you for an audit.
+
+=== task
+Audit the files `passwd` and `group` in the current directory. Skip
+blank lines. Print:
+
+    Human users: 4
+      1000 ada /bin/bash
+      1001 bilal /bin/zsh
+      1003 dana /bin/false
+      1003 mallory /bin/sh
+    UID 0 accounts: root, toor
+    Duplicate UIDs: 1003 (dana, mallory)
+    Admins: ada, toor
+    Unknown group members: ghost
+    No-login accounts: 6
+
+  - Human users: UID 1000 or more, except 65534. Listed by UID, then
+    name: two spaces, UID, name, shell.
+  - UID 0 accounts: names sorted alphabetically.
+  - Duplicate UIDs: every UID other than 0 that belongs to more than
+    one account, as `UID (names sorted, joined with ", ")`. Several are
+    joined with "; " in UID order. Or `none`.
+  - Admins: the members of the `sudo` and `wheel` groups combined,
+    sorted, no duplicates. Or `none`.
+  - Unknown group members: members of ANY group who have no passwd
+    entry, sorted, no duplicates. Or `none`.
+  - No-login accounts: how many accounts have a shell ending in
+    `nologin`, or exactly `/bin/false`.
+
+Note that dana is listed as human even though she can't log in: the
+human rule is ONLY about the UID.
+
+=== hint
+Read passwd into hashes:
+
+    open(my $pw, '<', 'passwd') or die "Cannot open passwd: $!";
+    while (my $line = <$pw>) {
+        chomp $line;
+        next if $line eq '';
+        my ($name, undef, $uid, $gid, $gecos, $home, $shell) = split /:/, $line, -1;
+        $shell_of{$name} = $shell;
+        push @{ $by_uid{$uid} }, $name;
+    }
+
+(Assigning to `undef` in the list throws a field away.)
+
+=== hint
+Groups: `my ($group, undef, $gid, $members) = split /:/, $line, -1;`
+then `my @m = split /,/, $members;`. Collect admins when the group name
+is sudo or wheel, and any member with no `exists $shell_of{$member}`
+as unknown. Use `%seen`-style hashes to avoid duplicates.
+
+=== hint
+Duplicates:
+
+    my @dups;
+    for my $uid (sort { $a <=> $b } keys %by_uid) {
+        next if $uid == 0;
+        my @n = sort @{ $by_uid{$uid} };
+        push @dups, "$uid (" . join(", ", @n) . ")" if @n > 1;
+    }
+    print "Duplicate UIDs: ", (@dups ? join("; ", @dups) : "none"), "\n";
+
+=== codex
+    name:x:uid:gid:gecos:home:shell          /etc/passwd
+    group:x:gid:member1,member2              /etc/group
+    split /:/, $line, -1;                    keep trailing empty fields
+    my ($x, undef, $z) = split ...;          skip a field
+    grep { !$seen{$_}++ } @list              unique, keeping order
+    push @{ $h{$k} }, $v;                    group values by key
+    getpwnam('ada')  getpwent()  getgrnam('sudo')   (Unix built-ins)
+
+=== success
+The audit flags `toor`, a second root account created by a sloppy
+contractor years ago, and `mallory`, who shares a UID with a service
+account. You lock both. The UNAUTHORIZED LOGIN warning goes quiet.
+
+DROM: Security audits are just parsing plus suspicion. You have both.
+
+REAL WORLD: Auditing accounts across a fleet (UID 0 duplicates,
+unexpected sudoers, leftover users of people who've left) is a routine
+compliance task, and exactly this kind of script.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 18 -- User Audit
+# Parse ./passwd and ./group and print the audit report in TASK.txt.
+
+my (%shell_of, %by_uid);
+
+open(my $pw, '<', 'passwd') or die "Cannot open passwd: $!";
+while (my $line = <$pw>) {
+    chomp $line;
+    next if $line eq '';
+    my ($name, undef, $uid, $gid, $gecos, $home, $shell) = split /:/, $line, -1;
+    # Your code here:
+
+}
+close $pw;
+
+# Read ./group the same way, then print the report:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my (%shell_of, %by_uid);
+open(my $pw, '<', 'passwd') or die "Cannot open passwd: $!";
+while (my $line = <$pw>) {
+    chomp $line;
+    next if $line eq '';
+    my ($name, undef, $uid, $gid, $gecos, $home, $shell) = split /:/, $line, -1;
+    $shell_of{$name} = $shell;
+    push @{ $by_uid{$uid} }, $name;
+}
+close $pw;
+
+my (%admin, %unknown);
+open(my $gr, '<', 'group') or die "Cannot open group: $!";
+while (my $line = <$gr>) {
+    chomp $line;
+    next if $line eq '';
+    my ($group, undef, $gid, $members) = split /:/, $line, -1;
+    for my $m (split /,/, $members) {
+        $admin{$m} = 1 if $group eq 'sudo' || $group eq 'wheel';
+        $unknown{$m} = 1 unless exists $shell_of{$m};
+    }
+}
+close $gr;
+
+my @humans;
+for my $uid (sort { $a <=> $b } keys %by_uid) {
+    next if $uid < 1000 || $uid == 65534;
+    push @humans, "  $uid $_ $shell_of{$_}" for sort @{ $by_uid{$uid} };
+}
+print "Human users: ", scalar(@humans), "\n";
+print "$_\n" for @humans;
+
+my @roots = sort @{ $by_uid{0} || [] };
+print "UID 0 accounts: ", (@roots ? join(', ', @roots) : 'none'), "\n";
+
+my @dups;
+for my $uid (sort { $a <=> $b } keys %by_uid) {
+    next if $uid == 0;
+    my @names = sort @{ $by_uid{$uid} };
+    push @dups, "$uid (" . join(', ', @names) . ")" if @names > 1;
+}
+print "Duplicate UIDs: ", (@dups ? join('; ', @dups) : 'none'), "\n";
+print "Admins: ", (%admin ? join(', ', sort keys %admin) : 'none'), "\n";
+print "Unknown group members: ", (%unknown ? join(', ', sort keys %unknown) : 'none'), "\n";
+my $nologin = grep { /nologin$/ || $_ eq '/bin/false' } values %shell_of;
+print "No-login accounts: $nologin\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $passwd = <<'EOF';
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+backup:x:34:34:backup:/var/backups:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+sshd:x:110:65534::/run/sshd:/usr/sbin/nologin
+ada:x:1000:1000:Ada Kane,Room 4,,:/home/ada:/bin/bash
+bilal:x:1001:1001:Bilal Okafor:/home/bilal:/bin/zsh
+toor:x:0:0:maintenance:/root:/bin/sh
+dana:x:1003:1003:svc account:/home/dana:/bin/false
+mallory:x:1003:1003::/home/mallory:/bin/sh
+EOF
+    my $group = <<'EOF';
+root:x:0:
+sudo:x:27:ada,toor
+wheel:x:10:ada
+audio:x:29:
+www-data:x:33:ghost
+users:x:100:ada,bilal,mallory
+EOF
+    my @cases = ({ name => 'example', files => { passwd => $passwd, group => $group } });
+
+    my @svc = qw(daemon bin sys mail news uucp proxy list irc postgres mysql redis);
+    for my $n (1 .. 5) {
+        my (@pw, %used);
+        push @pw, 'root:x:0:0:root:/root:/bin/bash';
+        $used{root} = 1;
+        my $uid = 1;
+        for my $s ($g->sample($g->num(2, 7), @svc)) {
+            $used{$s} = 1;
+            push @pw, "$s:x:$uid:$uid:$s service:/var/lib/$s:" . $g->pick('/usr/sbin/nologin', '/usr/sbin/nologin', '/bin/false', '/bin/sync');
+            $uid += $g->num(1, 20);
+        }
+        push @pw, 'nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin' if $g->chance(0.7);
+        my @humans;
+        for (1 .. $g->num(1, 6)) {
+            my $name = lc $g->first_name;
+            next if $used{$name}++;
+            my $hu = $g->chance(0.2) && @humans ? $g->pick(@humans) : 1000 + $g->num(0, 12);
+            push @humans, $hu;
+            push @pw, "$name:x:$hu:$hu:" . $g->name . ":/home/$name:" . $g->pick('/bin/bash', '/bin/bash', '/bin/zsh', '/usr/bin/fish');
+        }
+        push @pw, 'toor:x:0:0::/root:/bin/sh' if $g->chance(0.4);
+        push @pw, '' if $g->chance(0.3);
+        my @people = grep { !/^(root|nobody)$/ } keys %used;
+        my @gr = ('root:x:0:');
+        for my $gname (qw(sudo wheel users docker audio)) {
+            next if $g->chance(0.25);
+            my @m = $g->sample($g->num(0, 3), @people);
+            push @m, $g->pick(qw(ghost old-admin contractor)) if $g->chance(0.25);
+            push @gr, "$gname:x:" . $g->num(10, 120) . ':' . join(',', @m);
+        }
+        push @cases, { name => "random server #$n",
+                       files => { passwd => join("\n", $g->shuffle(@pw)) . "\n", group => join("\n", @gr) . "\n" } };
+    }
+    return @cases;
+}

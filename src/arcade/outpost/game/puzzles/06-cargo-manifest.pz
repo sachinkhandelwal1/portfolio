@@ -1,0 +1,166 @@
+=== meta
+title: Cargo Manifest
+room: the Cargo Hold loading dock
+sector: 2
+
+=== story
+The cargo hold is a cathedral of crates. Some are stacked, some toppled
+by the storm. A loading terminal blinks: MANIFEST MODULE NOT FOUND.
+
+DROM: Each crate's label is scanned as it comes off the drone. The
+DROM: manifest module kept them in a list and produced reports: first,
+DROM: last, sorted, reversed. A list of things in Perl is an array.
+
+=== lesson
+# Arrays
+
+An array is an ordered list of scalars. Array variables start with `@`:
+
+    my @crates = ("water", "rope", "medkit");
+    my @empty  = ();
+    my @words  = qw(water rope medkit);      # qw = quote words, same thing
+
+Get ONE element with `$` and an index (counting from 0). The sigil shows
+what you get back: one thing, so `$`:
+
+    $crates[0]       # "water"   first element
+    $crates[-1]      # "medkit"  negative counts from the end
+    $#crates         # 2         the last index
+    scalar(@crates)  # 3         the number of elements
+
+# Growing and shrinking
+
+    push @crates, "fuel";        # add to the end
+    my $last = pop @crates;      # remove from the end
+    unshift @crates, "map";      # add to the front
+    my $first = shift @crates;   # remove from the front
+
+# Whole-list operations
+
+    my @sorted = sort @crates;        # alphabetical (string) order
+    my @back   = reverse @crates;     # reversed order
+    print join(", ", @crates), "\n";  # join with a separator
+    my @top2   = @sorted[0 .. 1];     # a slice: elements 0 and 1
+
+# Context: the big Perl idea
+
+The same expression gives different results depending on what the code
+around it wants. An array used where ONE value is wanted gives its size:
+
+    my $n = @crates;           # scalar context: number of elements
+    if (@crates > 3) { ... }   # compares the size
+    my ($one, $two) = @crates; # list context: the first two elements
+
+Reading STDIN in LIST context returns ALL remaining lines at once:
+
+    my @lines = <STDIN>;    # every line, each with its newline
+    chomp @lines;           # chomp works on a whole array
+
+# Looping over an array
+
+    for my $crate (@crates) { print "- $crate\n" }
+
+=== task
+Read crate labels from STDIN, one per line, until the end of input.
+Print this report (for the example input):
+
+    Crates: 6
+    First in: water
+    Last in: rope
+    Sorted: battery, filter, medkit, rations, rope, water
+    Reversed: rope, rations, filter, medkit, battery, water
+    Top 3: battery, filter, medkit
+
+  - First in / Last in: the first and last labels read.
+  - Sorted: alphabetical order, joined with ", ".
+  - Reversed: the ORIGINAL order, backwards.
+  - Top 3: the first three labels of the sorted list. If there are fewer
+    than three crates, list all of them.
+
+=== hint
+Read everything at once and chomp it:
+
+    my @crates = <STDIN>;
+    chomp @crates;
+
+Then `scalar(@crates)`, `$crates[0]` and `$crates[-1]` give the first
+three lines.
+
+=== hint
+    my @sorted = sort @crates;
+    print "Sorted: ", join(", ", @sorted), "\n";
+
+For the reversed line, use `reverse @crates`.
+
+=== hint
+For Top 3, work out how many to take, then use a slice:
+
+    my $n = @sorted < 3 ? scalar(@sorted) : 3;
+    print "Top 3: ", join(", ", @sorted[0 .. $n - 1]), "\n";
+
+=== codex
+    my @a = (1, 2, 3);   my @w = qw(a b c);
+    $a[0]  $a[-1]  $#a  scalar(@a)       element, last, last index, size
+    push/pop (end)    unshift/shift (front)
+    sort @a    reverse @a    join(", ", @a)
+    @a[0 .. 2]                           slice
+    my @lines = <STDIN>; chomp @lines;   read ALL input
+    scalar vs list context: my $n = @a;  gives the size
+
+=== success
+The terminal chatters and prints a tidy manifest. A gantry crane wakes up
+and starts restacking crates in alphabetical order. Show-off.
+
+DROM: push, sort, reverse, join, slice. You'll use these every day.
+
+REAL WORLD: Lists of hosts, files, users, packages... sysadmin work is
+mostly lists. `sort` and `join` are how you turn them into reports.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 06 -- Cargo Manifest
+# Read every crate label, then print the six report lines in TASK.txt.
+
+my @crates = <STDIN>;    # all lines at once (list context)
+chomp @crates;
+
+# Your code below:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my @crates = <STDIN>;
+chomp @crates;
+
+my @sorted = sort @crates;
+my $n = @sorted < 3 ? scalar(@sorted) : 3;
+
+print "Crates: ", scalar(@crates), "\n";
+print "First in: $crates[0]\n";
+print "Last in: $crates[-1]\n";
+print "Sorted: ", join(', ', @sorted), "\n";
+print "Reversed: ", join(', ', reverse @crates), "\n";
+print "Top 3: ", join(', ', @sorted[0 .. $n - 1]), "\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @items = qw(water rope medkit battery filter rations fuel antenna sealant
+                   blanket solder fuse visor beacon compass seeds);
+    my @cases = (
+        { name => 'example', stdin => join('', map { "$_\n" } qw(water battery medkit filter rations rope)) },
+        { name => 'only two crates', stdin => "rope\nfuel\n" },
+        { name => 'a single crate', stdin => "beacon\n" },
+        { name => 'duplicates', stdin => "fuse\nwater\nfuse\nantenna\nwater\n" },
+    );
+    for my $n (1 .. 4) {
+        my @list = map { $g->pick(@items) } 1 .. $g->num(3, 12);
+        push @cases, { name => "random delivery #$n", stdin => join('', map { "$_\n" } @list) };
+    }
+    return @cases;
+}

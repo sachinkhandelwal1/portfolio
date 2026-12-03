@@ -1,0 +1,131 @@
+=== meta
+title: First Words
+room: the Airlock Console
+sector: 1
+
+=== story
+The outer airlock is a slab of sand-scoured steel. Beside it, a console
+flickers: a blinking cursor and the words NO OVERRIDE SCRIPT FOUND.
+
+DROM: The storm wiped the airlock's override script. The console runs
+DROM: any Perl script that prints the correct override phrase. Three
+DROM: lines, exactly right -- the door is very picky about punctuation.
+
+=== lesson
+# Your first Perl script
+
+Perl was created by Larry Wall in 1987 to make report-processing easier,
+and grew into the "duct tape of the internet": the language sysadmins
+reach for to chew through logs, glue programs together and automate
+everything. Every Perl script starts much the same way:
+
+    #!/usr/bin/perl
+    use strict;
+    use warnings;
+
+    print "Hello, outpost!\n";
+
+`#!/usr/bin/perl` is the "shebang" line. On Linux it tells the system
+which program runs the file; on Windows it's simply ignored.
+
+`use strict;` makes Perl refuse sloppy code, such as variables you never
+declared. `use warnings;` makes it tell you about likely mistakes. Real
+Perl programmers start EVERY script with these two lines. So will you.
+
+# Statements and print
+
+Each statement ends with a semicolon `;`. `print` writes text to the
+screen (STDOUT). It does NOT add a newline for you; that's what `\n` is
+for:
+
+    print "one ";
+    print "line\n";          # prints: one line
+    print "a", "b", "\n";    # print takes a list: prints ab
+
+# Quotes matter
+
+"Double quotes" understand escape sequences like `\n` (newline) and
+`\t` (tab). 'Single quotes' print exactly what's inside, no escapes:
+
+    print "Tab:\tdone\n";    # Tab:    done
+    print 'No escape\n';     # prints the characters \ and n literally
+
+To put a double quote INSIDE a double-quoted string, escape it with a
+backslash, or use single quotes on the outside:
+
+    print "She said \"hi\"\n";
+    print 'She said "hi"', "\n";
+
+Lines starting with `#` are comments, which Perl ignores.
+
+=== task
+Make the airlock console print EXACTLY these three lines:
+
+    AIRLOCK OVERRIDE
+    Engineer on site.
+    Door "A-7" -> open
+
+The first line is already in your script. Mind the double quotes around
+A-7 in the last line! Capital letters, spaces and punctuation must match.
+
+=== hint
+You need one `print` per line (or one print with several strings), and
+every line must end with `\n`.
+
+=== hint
+The third line contains double quotes. Inside a "double-quoted" string,
+write each one as `\"`. Or wrap the text in single quotes instead, then
+print the newline separately: `print '...', "\n";`
+
+=== hint
+The tricky line can be written as:
+
+    print "Door \"A-7\" -> open\n";
+
+=== codex
+    #!/usr/bin/perl
+    use strict;              # always: forces you to declare variables
+    use warnings;            # always: warns about likely mistakes
+
+    print "text\n";          # print does NOT add a newline by itself
+    print "a", "b", "\n";    # print takes a list
+
+    "double quotes"   escapes work: \n newline  \t tab  \" quote  \\ backslash
+    'single quotes'   literal text, no escapes (except \' and \\)
+    # comment         Perl ignores everything after # on a line
+
+=== success
+The console beeps twice. With a hiss of equalising pressure, the outer
+airlock door grinds open. Sand pours over your boots.
+
+DROM: Beautiful! Your first Perl program, and it opened a door.
+
+REAL WORLD: Every tool you'll write starts exactly like this: strict,
+warnings, and output somebody (or some other program) depends on.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 01 -- First Words
+# Print the three override lines exactly as shown in TASK.txt.
+# The first line is done for you.
+
+print "AIRLOCK OVERRIDE\n";
+
+# Your code below:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+print "AIRLOCK OVERRIDE\n";
+print "Engineer on site.\n";
+print "Door \"A-7\" -> open\n";
+
+=== cases
+sub {
+    return ({ name => 'airlock console' });
+}

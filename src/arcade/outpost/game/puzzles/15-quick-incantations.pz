@@ -1,0 +1,173 @@
+=== meta
+title: Quick Incantations
+room: the Antenna Platform
+sector: 3
+mode: oneliner
+
+=== story
+At the very top of the Signal Tower, wind howls around the antenna
+platform. The maintenance terminal here runs ancient firmware: it only
+accepts commands ONE LINE long. No script files allowed.
+
+DROM: Good news: Perl was born for this. Its command-line switches turn
+DROM: a single line into a complete program -- grep, sed and awk in one
+DROM: tool. Real sysadmins type these from memory all day long.
+
+=== lesson
+# perl -e: run code from the command line
+
+    perl -e 'print "hello\n"'
+
+In a real shell (Linux, macOS, Git Bash), wrap the code in 'single
+quotes' so the shell leaves `$` and `"` alone.
+
+# -n: loop over every input line
+
+`-n` wraps your code in `while (<>) { ... }`, where `<>` reads the files
+named on the command line (or STDIN). Each line is in `$_`:
+
+    perl -ne 'print if /ERROR/' app.log            # like grep
+    perl -ne 'print if 10 .. 20' app.log           # lines 10 to 20
+
+# -p: loop AND print each line (after your code)
+
+    perl -pe 's/foo/bar/g' file.txt                # like sed
+
+# -l: handle newlines for you
+
+`-l` chomps each input line and adds "\n" to every print:
+
+    perl -lne 'print length' file.txt              # length of each line
+
+# -a: autosplit into @F (like awk)
+
+With `-a` (and `-n`), each line is split on whitespace into `@F`:
+
+    perl -lane 'print $F[0]' hosts.txt             # first column
+    perl -lane '$sum += $F[2]; END { print $sum }' data.txt   # total of column 3
+
+`-F` changes the separator: `perl -F: -lane 'print $F[0]' /etc/passwd`
+
+# -i: edit files IN PLACE
+
+    perl -pi.bak -e 's/debug/info/g' app.conf
+
+That rewrites app.conf and keeps the original as app.conf.bak. (Without
+`.bak` there's no backup. Brave, and it doesn't work on Windows.)
+
+# BEGIN and END blocks
+
+`BEGIN { }` runs before the loop, `END { }` after it. That's perfect
+for totals. One-liners don't use strict, so variables need no `my`:
+
+    perl -lne '$n++ if /WARN/; END { print "warnings: ", $n // 0 }' app.log
+
+`$.` is the current line number. Switches can be bundled: `-lane`
+means `-l -a -n -e`. The `-e` must come last because the code follows it.
+
+# Run them in this game
+
+The game reads `oneliner.txt`: one command per line, without the word
+`perl` (optional), using bash-style quoting. That spares you Windows'
+quoting rules. (PowerShell and cmd.exe quote differently, which is why
+Windows users love Git Bash for one-liners.)
+
+=== task
+Write TWO one-liners in `oneliner.txt`, one per line. They run in a
+folder containing `nodes.txt` and `relay.conf`.
+
+Line 1: `nodes.txt` has three columns: node name, zone, load. Print the
+NAME of every node whose load is greater than 2.0, in file order, then
+a final line `total: N` with how many there were. For the example:
+
+    relay-2
+    tower
+    dish-b
+    total: 3
+
+Line 2: Edit `relay.conf` IN PLACE, keeping the original as
+`relay.conf.bak`:
+  - the line `mode=debug` becomes `mode=production`
+  - every port number `8080` becomes `443`, but only as a whole number:
+    `18080` or `80801` must NOT change.
+
+=== hint
+Line 1 needs `-l -a -n` and an END block:
+
+    -lane 'if ($F[2] > 2.0) { print $F[0]; $n++ } END { ... }' nodes.txt
+
+Careful: if no node matches, `$n` is undef. Print `$n // 0`.
+
+=== hint
+Line 2 needs `-p` (print every line) and `-i.bak` (in place, with a
+backup), with two substitutions separated by `;`. `\b` is a word
+boundary, so `\b8080\b` won't match inside 18080. Anchor the mode rule
+with `^` and `$` so a line like `debug_mode=debug` is left alone.
+
+=== hint
+    -lane 'if ($F[2] > 2.0) { print $F[0]; $n++ } END { print "total: ", $n // 0 }' nodes.txt
+    -pi.bak -e 's/^mode=debug$/mode=production/; s/\b8080\b/443/g' relay.conf
+
+=== codex
+    perl -e 'CODE'                       run code
+    perl -ne 'print if /re/' file        grep
+    perl -pe 's/a/b/g' file              sed
+    perl -lane 'print $F[1]' file        awk: split columns into @F
+    perl -F: -lane 'print $F[0]' file    custom separator
+    perl -pi.bak -e 's/a/b/' file        in-place edit with backup
+    END { print $total }                 runs after the loop
+    $.                                   current line number
+    -l  chomp input, add \n to print
+
+=== success
+The antenna platform's floodlights snap on. The relay config is now in
+production mode, the hot nodes are flagged, and you did it all without
+creating a single script file.
+
+DROM: You type faster than I can blink. Sector 3 restored! Next stop:
+DROM: the Machine Room, where the real sysadmin work happens.
+
+REAL WORLD: "perl -pi -e 's/old/new/g' $(grep -rl old .)" has fixed more
+production configs than anyone could count. One-liners are the duct tape
+of operations.
+
+=== starter
+# ROOM 15 -- Quick Incantations
+# One command per line, WITHOUT the word "perl" (it's optional).
+# Use 'single quotes' around the Perl code, as in a Linux shell.
+# Lines starting with # are ignored.
+#
+# Line 1: print hot nodes from nodes.txt, then "total: N"
+# Line 2: edit relay.conf in place (backup relay.conf.bak)
+#
+# This placeholder just prints nodes.txt -- replace it:
+-ne 'print' nodes.txt
+
+=== solution
+-lane 'if ($F[2] > 2.0) { print $F[0]; $n++ } END { print "total: ", $n // 0 }' nodes.txt
+-pi.bak -e 's/^mode=debug$/mode=production/; s/\b8080\b/443/g' relay.conf
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $conf = "# relay configuration\nmode=debug\nlisten=0.0.0.0:8080\nupstream=tower.local:8080\n"
+             . "metrics_port=18080\ntimeout=30\n";
+    my @cases = ({
+        name    => 'example',
+        files   => { 'nodes.txt' => "relay-1 north 0.42\nrelay-2 south 2.75\ntower north 3.10\n"
+                                  . "dish-a east 1.99\ndish-b east 2.01\n",
+                     'relay.conf' => $conf },
+        compare => '*',
+    });
+    for my $n (1 .. 5) {
+        my $nodes = join '', map { sprintf "%s %s %.2f\n", $_, $g->pick(qw(north south east west)),
+                                   $g->chance(0.15) ? 2 : $g->float(0, 4, 2) }
+                             $g->sample($g->num(1, 8), map({ "relay-$_" } 1 .. 6), qw(tower dish-a dish-b core beacon));
+        my @conf = ('# generated', 'mode=' . $g->pick(qw(debug debug production)),
+                    'listen=0.0.0.0:' . $g->pick(8080, 8080, 9090), 'admin_port=' . $g->pick(18080, 8080, 80801),
+                    'backup=10.0.8.80:8080', 'retries=' . $g->num(1, 9), 'debug_mode=debug');
+        push @cases, { name => "random relay #$n", compare => '*',
+                       files => { 'nodes.txt' => $nodes, 'relay.conf' => join("\n", $g->shuffle(@conf)) . "\n" } };
+    }
+    return @cases;
+}

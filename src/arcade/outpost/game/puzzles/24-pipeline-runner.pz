@@ -1,0 +1,291 @@
+=== meta
+title: Pipeline Runner
+room: the Launch Sequencer
+sector: 5
+timeout: 25
+check_exit: 1
+
+=== story
+The launch sequencer is a tall cabinet covered in toggle switches, each
+labelled with a stage: BUILD, LINT, TEST, DEPLOY. Normally a CI/CD
+pipeline flips them in order, stopping the moment anything fails. The
+pipeline runner's code is (you guessed it) missing.
+
+DROM: A pipeline runner is the purest glue code there is: read a list
+DROM: of stages, run each command, stream its output, check its exit
+DROM: code, decide whether to continue. Every CI system is this loop,
+DROM: plus a web page.
+
+=== lesson
+# Running a command and reading its output line by line
+
+Open a PIPE from a command with `'-|'`. The list form runs the program
+directly, with no shell:
+
+    open(my $out, '-|', $^X, 'tools/build.pl', '--fast')
+        or die "Cannot start tools/build.pl: $!";
+    while (my $line = <$out>) {
+        print "    $line";          # indent each line of the stage's output
+    }
+    close $out;                     # waits for the command to finish...
+    my $code = $? >> 8;             # ...and sets $? to its status
+
+Note: for a pipe, `close` returning false just means the command
+failed, so don't `die` on it. Check `$?`.
+
+# Parsing the pipeline file
+
+    # stage[?]: script args...
+    build: tools/build.pl
+    lint?: tools/lint.pl --strict
+
+    if ($line =~ /^([\w-]+)(\?)?:\s*(.+)$/) {
+        my ($stage, $optional, $command) = ($1, defined $2, $3);
+        my ($script, @args) = split ' ', $command;
+    }
+
+`defined $2` turns "did the optional `?` match?" into true/false.
+
+# Controlling the flow
+
+Collect the stages into an array of hashes first, then loop. A flag
+remembers whether you've failed:
+
+    my $failed_at;
+    for my $st (@stages) {
+        if (defined $failed_at) { print "--- $st->{name} skipped\n"; next }
+        ...
+        $failed_at = $st->{name} if $code != 0 && !$st->{optional};
+    }
+
+# Buffering: a classic trap
+
+Perl buffers STDOUT, collecting output and writing it in chunks. If you
+print and THEN let a child process write to the same terminal with
+`system`, their text can come out in the wrong order. `$| = 1;` turns on
+autoflush. Capturing the child's output (as above) and printing it
+yourself avoids the problem entirely.
+
+=== task
+`perl solve.pl pipeline.txt` runs a pipeline. Each non-blank,
+non-comment (`#`) line is `stage: script args...`. A `?` right after
+the stage name (`lint?:`) means the stage may fail without stopping the
+pipeline. Run each script with `$^X` and its arguments, in order:
+
+    ==> build
+        compiling 42 modules
+        artifact: dist/uplink.tar
+    <== build ok
+    ==> lint
+        3 style warnings
+    <== lint FAILED (exit 1, allowed)
+    ==> test
+        ran 128 tests
+        3 failed
+    <== test FAILED (exit 1)
+    --- deploy skipped
+    Pipeline FAILED at test
+
+  - `==> NAME` before running; every line of the script's output,
+    indented by 4 spaces; then `<== NAME ok` or
+    `<== NAME FAILED (exit N)`, with `, allowed` added inside the
+    parentheses for optional stages.
+  - After a non-optional failure, don't run the remaining stages; print
+    `--- NAME skipped` for each.
+  - Last line: `Pipeline PASSED` (exit code 0) or
+    `Pipeline FAILED at NAME` (exit code 1).
+
+The tools record every run, so DROM can tell whether skipped stages
+really were skipped.
+
+=== hint
+Read the stages first:
+
+    open(my $fh, '<', $file) or die "Cannot open $file: $!";
+    my @stages;
+    while (my $line = <$fh>) {
+        chomp $line;
+        next if $line =~ /^\s*(#|$)/;
+        next unless $line =~ /^([\w-]+)(\?)?:\s*(.+)$/;
+        push @stages, { name => $1, optional => defined $2, cmd => [ split ' ', $3 ] };
+    }
+
+=== hint
+Running one stage:
+
+    print "==> $st->{name}\n";
+    open(my $out, '-|', $^X, @{ $st->{cmd} }) or die "Cannot run: $!";
+    print "    $_" while <$out>;
+    close $out;
+    my $code = $? >> 8;
+
+(`print "    $_" while <$out>;` is a loop squeezed onto one line:
+`while` as a statement modifier reads into `$_`.)
+
+=== hint
+Reporting:
+
+    if ($code == 0) { print "<== $st->{name} ok\n" }
+    elsif ($st->{optional}) { print "<== $st->{name} FAILED (exit $code, allowed)\n" }
+    else { print "<== $st->{name} FAILED (exit $code)\n"; $failed_at = $st->{name} }
+
+Finally:
+
+    if (defined $failed_at) { print "Pipeline FAILED at $failed_at\n"; exit 1 }
+    print "Pipeline PASSED\n";
+
+=== codex
+    open(my $p, '-|', $^X, $script, @args) or die "...: $!";
+    while (my $l = <$p>) { ... }   close $p;   my $code = $? >> 8;
+    print "  $_" while <$p>;                 statement-modifier loop
+    defined $2                               did an optional group match?
+    my ($first, @rest) = split ' ', $s;      head and tail of a list
+    $| = 1;                                  autoflush STDOUT
+    stop-on-failure: remember $failed_at, then skip the rest
+
+=== success
+The sequencer's toggles flip in order -- build, lint, test, deploy --
+each lighting up green. When you plant a failing test, the line stops
+dead at TEST and nothing gets deployed. Exactly as it should.
+
+DROM: You built a CI runner. Jenkins, GitHub Actions and GitLab CI
+DROM: are this loop with more YAML.
+
+REAL WORLD: Release scripts, smoke tests, "run these 12 migration steps
+and stop on the first error": the stage loop with exit-code checks is
+the backbone of deployment automation.
+
+=== require
+\$\^X :: Run each stage's script with $^X (the perl running you).
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 24 -- Pipeline Runner
+# perl solve.pl pipeline.txt
+
+my $file = shift @ARGV // 'pipeline.txt';
+open(my $fh, '<', $file) or die "Cannot open $file: $!";
+
+my @stages;
+while (my $line = <$fh>) {
+    chomp $line;
+    next if $line =~ /^\s*(#|$)/;
+    # Parse "name[?]: script args" and push a hash onto @stages:
+
+}
+close $fh;
+
+my $failed_at;
+for my $st (@stages) {
+    # Run (or skip) each stage here:
+
+}
+
+# Print the final line and exit with the right code:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $file = shift @ARGV // 'pipeline.txt';
+open(my $fh, '<', $file) or die "Cannot open $file: $!";
+my @stages;
+while (my $line = <$fh>) {
+    chomp $line;
+    next if $line =~ /^\s*(#|$)/;
+    next unless $line =~ /^([\w-]+)(\?)?:\s*(.+)$/;
+    push @stages, { name => $1, optional => defined $2, cmd => [ split ' ', $3 ] };
+}
+close $fh;
+
+my $failed_at;
+for my $st (@stages) {
+    if (defined $failed_at) {
+        print "--- $st->{name} skipped\n";
+        next;
+    }
+    print "==> $st->{name}\n";
+    open(my $out, '-|', $^X, @{ $st->{cmd} }) or die "Cannot run $st->{cmd}[0]: $!";
+    print "    $_" while <$out>;
+    close $out;
+    my $code = $? >> 8;
+    if ($code == 0) {
+        print "<== $st->{name} ok\n";
+    }
+    elsif ($st->{optional}) {
+        print "<== $st->{name} FAILED (exit $code, allowed)\n";
+    }
+    else {
+        print "<== $st->{name} FAILED (exit $code)\n";
+        $failed_at = $st->{name};
+    }
+}
+
+if (defined $failed_at) {
+    print "Pipeline FAILED at $failed_at\n";
+    exit 1;
+}
+print "Pipeline PASSED\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $tool = sub {
+        my ($name, $body) = @_;
+        return <<"PERL";
+#!/usr/bin/perl
+# tools/$name.pl -- simulated $name step. --exit=N simulates a failure.
+use strict;
+use warnings;
+my (\$exit) = map { /^--exit=(\\d+)\$/ ? \$1 : () } \@ARGV;
+\$exit //= 0;
+open(my \$log, '>>', 'ran.log') or die "cannot write ran.log: \$!";
+print \$log "$name \@ARGV\\n";
+close \$log;
+$body
+exit \$exit;
+PERL
+    };
+    my %tools = (
+        'tools/build.pl'  => $tool->('build', q{print "compiling 42 modules\n"; exit $exit if $exit;
+mkdir 'dist'; open(my $art, '>', 'dist/uplink.tar') or die $!; print $art "ARTIFACT v2.4.1\n"; close $art;
+print "artifact: dist/uplink.tar\n";}),
+        'tools/lint.pl'   => $tool->('lint', q{print $exit ? "3 style warnings\n" : "style clean\n";}),
+        'tools/test.pl'   => $tool->('test', q{print "ran 128 tests\n"; print $exit ? "3 failed\n" : "all passed\n";}),
+        'tools/deploy.pl' => $tool->('deploy', q{my ($env) = grep { !/^--/ } @ARGV; $env //= 'staging';
+if (!-e 'dist/uplink.tar') { print "no artifact to deploy!\n"; exit 3 }
+print "deploying to $env\n"; exit $exit if $exit;
+open(my $d, '>', 'deployed.txt') or die $!; print $d "deployed to $env\n"; close $d;
+print "deploy complete\n";}),
+        'tools/notify.pl' => $tool->('notify', q{print "posted to #launch-bay\n";}),
+    );
+    my $mk = sub { my %f = (%tools, 'pipeline.txt' => shift); return \%f };
+    my @cases = (
+        { name => 'example', args => ['pipeline.txt'], compare => '*', files => $mk->(
+            "# Outpost uplink release pipeline\nbuild: tools/build.pl\nlint?: tools/lint.pl --exit=1\n"
+          . "test: tools/test.pl --exit=1\n\ndeploy: tools/deploy.pl prod\n") },
+        { name => 'everything passes', args => ['pipeline.txt'], compare => '*', files => $mk->(
+            "build: tools/build.pl\nlint?: tools/lint.pl\ntest: tools/test.pl\ndeploy: tools/deploy.pl prod\nnotify?: tools/notify.pl\n") },
+        { name => 'build fails first', args => ['release.txt'], compare => '*',
+          files => { %tools, 'release.txt' => "build: tools/build.pl --exit=2\ntest: tools/test.pl\ndeploy: tools/deploy.pl prod\n" } },
+        { name => 'deploy without a build', args => ['pipeline.txt'], compare => '*', files => $mk->(
+            "test: tools/test.pl\ndeploy: tools/deploy.pl staging\nnotify?: tools/notify.pl\n") },
+    );
+    for my $n (1 .. 3) {
+        my @lines;
+        for my $st (qw(build lint test deploy notify)) {
+            next if $st =~ /lint|notify/ && $g->chance(0.4);
+            my $opt  = ($st =~ /lint|notify/ || $g->chance(0.15)) ? '?' : '';
+            my $fail = $g->chance(0.25) ? ' --exit=' . $g->num(1, 4) : '';
+            my $arg  = $st eq 'deploy' ? ' ' . $g->pick(qw(prod staging canary)) : '';
+            push @lines, "$st$opt: tools/$st.pl$arg$fail";
+        }
+        push @cases, { name => "random pipeline #$n", args => ['pipeline.txt'], compare => '*',
+                       files => $mk->(join("\n", @lines) . "\n") };
+    }
+    return @cases;
+}

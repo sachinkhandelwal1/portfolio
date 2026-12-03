@@ -1,0 +1,225 @@
+=== meta
+title: Traffic Analysis
+room: the Relay Server Room
+sector: 3
+
+=== story
+Near the top of the tower, the web relay that serves the outpost's
+status pages is running hot. Its access log grew by forty megabytes
+overnight. Something, or someone, has been hammering it.
+
+DROM: Time for the most classic Perl task in existence: chew through a
+DROM: web server access log and tell me who, what, and how bad. You
+DROM: already know every piece. This room puts them together.
+
+=== lesson
+# The combined log format
+
+Apache and nginx write one line per request:
+
+    203.0.113.9 - - [02/Nov/2026:14:03:22 +0000] "GET /api/status?v=2 HTTP/1.1" 200 512 "-" "curl/8.4"
+    |client IP      |timestamp                   |method |path         |proto  |status|bytes
+
+The bytes field is `-` when no body was sent.
+
+# One regex to parse it
+
+    if ($line =~ m{^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) [^"]*" (\d{3}) (\d+|-)}) {
+        my ($ip, $time, $method, $path, $status, $bytes) = ($1, $2, $3, $4, $5, $6);
+        ...
+    }
+
+`[^\]]+` means "one or more characters that are not `]`". It's the
+standard trick for "everything up to the closing bracket". Same idea
+with `[^"]*` for "everything up to the next quote".
+
+# Many counters at once
+
+    $by_ip{$ip}++;
+    $by_status{$status}++;
+    $bytes_total += $bytes eq '-' ? 0 : $bytes;
+
+# Top N
+
+Sort the keys by count (descending), break ties alphabetically, then
+take a slice:
+
+    my @top = sort { $by_ip{$b} <=> $by_ip{$a} || $a cmp $b } keys %by_ip;
+    @top = @top[0 .. 2] if @top > 3;
+
+# Percentages
+
+    printf "%.1f%%\n", 100 * $part / $whole;
+
+# Cleaning a value before counting it
+
+    (my $clean = $path) =~ s/\?.*//;   # copy $path, then strip the query
+    my $clean = $path =~ s/\?.*//r;    # same thing, using /r
+
+=== task
+Read an access log from STDIN. Lines that don't match the combined log
+format are malformed (blank lines too). Print:
+
+    Requests: 12
+    Malformed: 1
+    Unique IPs: 4
+    Top IPs:
+      203.0.113.9 6
+      198.51.100.4 3
+      192.0.2.77 2
+    Status codes:
+      200: 7
+      404: 3
+      503: 2
+    Top path: /api/status (5)
+    Total bytes: 20480
+    Server errors: 2 (16.7%)
+
+  - Requests: number of well-formed lines.
+  - Top IPs: the 3 busiest (or fewer if there aren't 3), by count
+    descending; ties alphabetically by IP. Two spaces, IP, space, count.
+  - Status codes: every status, sorted numerically, `  CODE: COUNT`.
+  - Top path: the most requested path with any `?query` removed;
+    ties alphabetically.
+  - Total bytes: sum of the bytes field (`-` counts as 0).
+  - Server errors: statuses 500-599, then the percentage of Requests
+    with 1 decimal.
+
+=== hint
+Use the pattern from the lesson in a while loop. Count malformed lines
+in the `else`. Keep a hash for IPs, one for statuses, one for paths.
+
+=== hint
+Server errors: `$errors++ if $status >= 500;`
+Path without query: `my $p = $path =~ s/\?.*//r;`
+
+=== hint
+Printing the top 3 IPs:
+
+    my @ips = sort { $ip{$b} <=> $ip{$a} || $a cmp $b } keys %ip;
+    @ips = @ips[0 .. 2] if @ips > 3;
+    print "Top IPs:\n";
+    print "  $_ $ip{$_}\n" for @ips;
+
+Statuses: `for my $s (sort { $a <=> $b } keys %status) { ... }`
+
+=== codex
+    m{^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) [^"]*" (\d{3}) (\d+|-)}
+                                         combined access log line
+    [^\]]+   [^"]*                       "up to the closing ] or quote"
+    sort { $h{$b} <=> $h{$a} || $a cmp $b } keys %h     top-N order
+    @list = @list[0 .. 2] if @list > 3;  keep the first 3
+    my $clean = $s =~ s/\?.*//r;         modified copy
+    printf "%.1f%%", 100 * $part / $whole;
+
+=== success
+The report lands on DROM's screen. One IP stands out: a misconfigured
+weather drone polling /api/status every few seconds. You rate-limit it
+and the relay's fans spin down to a contented purr.
+
+DROM: The Signal Tower is ONLINE! Regex, hashes and sorting: the holy
+DROM: trinity of log analysis.
+
+REAL WORLD: During an incident, a ten-line Perl script like this answers
+"who is hammering us?" faster than any dashboard. It was the original
+reason many sysadmins learned Perl.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 14 -- Traffic Analysis
+# Parse the access log and print the report in TASK.txt.
+
+my (%ip, %status, %path);
+my ($requests, $malformed, $bytes_total, $errors) = (0, 0, 0, 0);
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    if ($line =~ m{^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) [^"]*" (\d{3}) (\d+|-)}) {
+        my ($client, $time, $method, $url, $code, $bytes) = ($1, $2, $3, $4, $5, $6);
+        # Your counting code here:
+
+    }
+    else {
+        $malformed++;
+    }
+}
+
+# Print the report here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my (%ip, %status, %path);
+my ($requests, $malformed, $bytes_total, $errors) = (0, 0, 0, 0);
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    if ($line =~ m{^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) [^"]*" (\d{3}) (\d+|-)}) {
+        my ($client, $time, $method, $url, $code, $bytes) = ($1, $2, $3, $4, $5, $6);
+        $requests++;
+        $ip{$client}++;
+        $status{$code}++;
+        $path{ $url =~ s/\?.*//r }++;
+        $bytes_total += $bytes eq '-' ? 0 : $bytes;
+        $errors++ if $code >= 500 && $code <= 599;
+    }
+    else {
+        $malformed++;
+    }
+}
+
+print "Requests: $requests\n";
+print "Malformed: $malformed\n";
+print "Unique IPs: ", scalar(keys %ip), "\n";
+my @ips = sort { $ip{$b} <=> $ip{$a} || $a cmp $b } keys %ip;
+@ips = @ips[0 .. 2] if @ips > 3;
+print "Top IPs:\n";
+print "  $_ $ip{$_}\n" for @ips;
+print "Status codes:\n";
+print "  $_: $status{$_}\n" for sort { $a <=> $b } keys %status;
+my ($top) = sort { $path{$b} <=> $path{$a} || $a cmp $b } keys %path;
+print "Top path: $top ($path{$top})\n";
+print "Total bytes: $bytes_total\n";
+printf "Server errors: %d (%.1f%%)\n", $errors, 100 * $errors / $requests;
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $line = sub {
+        my ($ip, $method, $path, $status, $bytes, $min) = @_;
+        return sprintf qq{%s - - [02/Nov/2026:%02d:%02d:%02d +0000] "%s %s HTTP/1.1" %d %s "-" "%s"\n},
+            $ip, 14, $min // 3, 22, $method, $path, $status, $bytes, 'curl/8.4';
+    };
+    my @ex = (
+        ['203.0.113.9', 'GET', '/api/status', 200, 512], ['198.51.100.4', 'GET', '/index.html', 200, 4096],
+        ['203.0.113.9', 'GET', '/api/status?v=2', 200, 512], ['192.0.2.77', 'POST', '/login', 404, '-'],
+        ['203.0.113.9', 'GET', '/api/status', 503, 0], ['198.51.100.4', 'GET', '/favicon.ico', 404, '-'],
+        ['203.0.113.9', 'GET', '/api/status', 200, 512], ['10.0.0.8', 'GET', '/index.html', 200, 8192],
+        ['192.0.2.77', 'GET', '/admin', 404, '-'], ['203.0.113.9', 'GET', '/api/status?verbose=1', 503, 0],
+        ['198.51.100.4', 'GET', '/docs/', 200, 2048], ['203.0.113.9', 'HEAD', '/index.html', 200, 4608],
+    );
+    my @log = map { $line->(@$_) } @ex;
+    splice @log, 3, 0, "GARBAGE: connection reset by peer\n";
+    my @cases = ({ name => 'example', stdin => join '', @log });
+
+    my @paths = ('/api/status', '/api/status?v=2', '/index.html', '/login', '/admin', '/docs/', '/img/logo.png', '/api/drones?id=7');
+    my @bad   = ("\n", "this is not a log line\n", qq{203.0.113.9 - - [02/Nov/2026:14:03:22 +0000] "GET /x HTTP/1.1" abc 12\n},
+                 qq{- - [bad\n});
+    for my $n (1 .. 6) {
+        my @ips = map { $g->ip } 1 .. $g->num(1, 7);
+        my $text = '';
+        for my $i (1 .. $g->num(5, 40)) {
+            if ($i > 1 && $g->chance(0.08)) { $text .= $g->pick(@bad); next }
+            my $st = $g->pick(200, 200, 200, 301, 404, 500, 502, 503);
+            $text .= $line->($g->pick(@ips[0 .. $g->num(0, $#ips)]), $g->pick(qw(GET GET POST HEAD)), $g->pick(@paths),
+                             $st, $g->chance(0.2) ? '-' : $g->num(0, 9000), $g->num(0, 59));
+        }
+        push @cases, { name => "random log slice #$n", stdin => $text };
+    }
+    return @cases;
+}

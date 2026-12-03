@@ -1,0 +1,213 @@
+=== meta
+title: Rack Map
+room: the Server Racks
+sector: 2
+
+=== story
+At the back of the cargo hold stand rows of server racks: the outpost's
+brain. Half the status LEDs are dark. An inventory feed lists each server
+with its rack and status, but nobody can see which rack is in trouble.
+
+DROM: We need a map: for each rack, the list of servers in it. That's a
+DROM: hash whose values are lists, and to build that in Perl you need
+DROM: references. This is the last big idea before the regex tower.
+
+=== lesson
+# Why references?
+
+Hash values and array elements can only hold scalars. To store a whole
+list inside a hash, you store a REFERENCE to the list, which is a scalar
+that points at it.
+
+    my @servers = ("web01", "db01");
+    my $ref = \@servers;               # \ makes a reference to @servers
+
+    my $list = [ "web01", "db01" ];    # [ ] makes an anonymous array ref
+    my $info = { name => "web01", status => "up" };   # { } a hash ref
+
+# Using references: the arrow
+
+    $list->[0]          # "web01"   element of an array ref
+    $info->{status}     # "up"      value in a hash ref
+    @{ $list }          # the whole array, e.g. for loops and sort
+    scalar @{ $list }   # how many elements
+
+# Data structures
+
+A hash of arrays, each array holding hashes:
+
+    my %racks;
+    push @{ $racks{A1} }, { name => "web01", status => "up" };
+    push @{ $racks{A1} }, { name => "db01",  status => "down" };
+
+You don't need to create `$racks{A1}` first. Perl creates the array for
+you the first time you push. This is called autovivification.
+
+    for my $rack (sort keys %racks) {
+        for my $srv (@{ $racks{$rack} }) {
+            print "$rack: $srv->{name} is $srv->{status}\n";
+        }
+    }
+
+# Sorting records by a field
+
+    sort { $a->{name} cmp $b->{name} } @{ $racks{$rack} }
+
+# Seeing what you built
+
+    use Data::Dumper;
+    $Data::Dumper::Sortkeys = 1;
+    print Dumper(\%racks);       # prints the whole structure
+
+Data::Dumper is the Perl debugger most people actually use.
+
+=== task
+Each line of STDIN is `server rack status`, separated by spaces, where
+status is `up` or `down`. Skip blank lines. Print each rack (sorted),
+then its servers (sorted by name), then a list of every down server:
+
+    Rack A1: 3 servers, 1 down
+      db01 [up]
+      web01 [DOWN]
+      web02 [up]
+    Rack B2: 1 server, 0 down
+      cache01 [up]
+    Down: web01
+
+  - Use "server" when the count is 1, otherwise "servers".
+  - Up servers print `[up]`, down servers `[DOWN]`.
+  - The Down line lists down servers sorted by name, joined with ", ",
+    or `Down: none`.
+
+Store the data as a hash of arrays of hashes (DROM checks that you use
+references).
+
+=== hint
+Build the structure while reading:
+
+    my %racks;
+    while (my $line = <STDIN>) {
+        chomp $line;
+        next if $line eq '';
+        my ($name, $rack, $status) = split ' ', $line;
+        push @{ $racks{$rack} }, { name => $name, status => $status };
+    }
+
+=== hint
+Loop over racks, count the down servers with grep, choose the plural:
+
+    for my $rack (sort keys %racks) {
+        my @servers = @{ $racks{$rack} };
+        my $down = grep { $_->{status} eq 'down' } @servers;
+        my $word = @servers == 1 ? 'server' : 'servers';
+        ...
+    }
+
+(grep in scalar context returns how many matched.)
+
+=== hint
+Inside the rack loop:
+
+    for my $s (sort { $a->{name} cmp $b->{name} } @servers) {
+        my $st = $s->{status} eq 'down' ? 'DOWN' : 'up';
+        print "  $s->{name} [$st]\n";
+        push @down, $s->{name} if $s->{status} eq 'down';
+    }
+
+Then after all racks: `print "Down: ", (@down ? join(", ", sort @down) : "none"), "\n";`
+
+=== codex
+    my $ar = \@array;   my $hr = \%hash;    take a reference
+    my $ar = [1, 2, 3]; my $hr = { a => 1 };   anonymous refs
+    $ar->[0]   $hr->{key}   @{ $ar }   %{ $hr }   scalar @{ $ar }
+    push @{ $h{$k} }, $value;                hash of arrays (autovivifies)
+    $data{$a}{$b} = 1;                       hash of hashes
+    sort { $a->{name} cmp $b->{name} } @records
+    ref($x)                                  'ARRAY', 'HASH', or '' if not a ref
+    use Data::Dumper; $Data::Dumper::Sortkeys = 1; print Dumper($ref);
+
+=== success
+The rack map renders on the big screen above the racks. The DOWN entries
+pulse red, and DROM trots off to power-cycle them.
+
+DROM: References unlock everything: JSON, configs, inventories, APIs.
+DROM: The Cargo Hold is restored! Up next: the Signal Tower, home of
+DROM: Perl's most famous feature.
+
+REAL WORLD: Inventories of hosts per datacenter or pods per node, and
+every JSON document you'll ever parse, are nested data exactly like this.
+
+=== require
+\@\{|->|\@\$ :: Use references for this room, e.g. push @{ $racks{$rack} }, { name => $name, status => $status };
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 10 -- Rack Map
+# Build a hash of arrays of hashes:  rack => [ {name, status}, ... ]
+# then print the rack report in TASK.txt.
+
+my %racks;
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    my ($name, $rack, $status) = split ' ', $line;
+    # Store this server in %racks:
+
+}
+
+# Uncomment to see what you built:
+# use Data::Dumper; $Data::Dumper::Sortkeys = 1; print Dumper(\%racks);
+
+# Print the report here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my %racks;
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    my ($name, $rack, $status) = split ' ', $line;
+    push @{ $racks{$rack} }, { name => $name, status => $status };
+}
+
+my @down;
+for my $rack (sort keys %racks) {
+    my @servers = @{ $racks{$rack} };
+    my $down = grep { $_->{status} eq 'down' } @servers;
+    my $word = @servers == 1 ? 'server' : 'servers';
+    print "Rack $rack: ", scalar(@servers), " $word, $down down\n";
+    for my $s (sort { $a->{name} cmp $b->{name} } @servers) {
+        my $st = $s->{status} eq 'down' ? 'DOWN' : 'up';
+        print "  $s->{name} [$st]\n";
+        push @down, $s->{name} if $s->{status} eq 'down';
+    }
+}
+print "Down: ", (@down ? join(', ', sort @down) : 'none'), "\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = (
+        { name => 'example', stdin => "web01 A1 down\ncache01 B2 up\nweb02 A1 up\ndb01 A1 up\n" },
+        { name => 'all healthy', stdin => "mail01 C3 up\n\nmail02 C3 up\nauth01 A2 up\n" },
+    );
+    my @roles = qw(web db cache mail auth log queue dns);
+    for my $n (1 .. 6) {
+        my @racks = map { $g->pick('A' .. 'D') . $g->num(1, 4) } 1 .. $g->num(1, 4);
+        my (%seen, $in);
+        for (1 .. $g->num(2, 12)) {
+            my $srv = sprintf '%s%02d', $g->pick(@roles), $g->num(1, 20);
+            next if $seen{$srv}++;
+            $in .= join(' ', $srv, $g->pick(@racks), $g->chance(0.3) ? 'down' : 'up') . "\n";
+        }
+        push @cases, { name => "random rack feed #$n", stdin => $in };
+    }
+    return @cases;
+}

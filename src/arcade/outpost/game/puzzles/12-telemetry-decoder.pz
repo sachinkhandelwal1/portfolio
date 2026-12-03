@@ -1,0 +1,205 @@
+=== meta
+title: Telemetry Decoder
+room: the Telemetry Deck
+sector: 3
+
+=== story
+Halfway up the tower, the telemetry deck receives the system logs of
+every machine in the outpost, in classic syslog format. HQ's dashboard
+needs CSV. The converter that did this died in the storm, of course.
+
+DROM: Matching tells you IF a line fits. Capturing tells you WHAT the
+DROM: pieces were. Round brackets in a pattern grab the parts you want.
+
+=== lesson
+# Capture groups
+
+Parentheses capture the text they match into `$1`, `$2`, `$3`... in the
+order of their opening brackets:
+
+    my $line = "2026-11-02 ERROR disk full";
+    if ($line =~ /^(\d{4})-(\d\d)-(\d\d) (\w+) (.*)$/) {
+        print "year $1, level $4, message: $5\n";
+    }
+
+Only trust `$1` etc. right after a SUCCESSFUL match, so always use them
+inside the `if`.
+
+# Matching in list context
+
+A match used where a list is wanted returns the captures directly:
+
+    my ($user, $host) = $email =~ /^(\w+)@(\S+)$/;
+    if (defined $user) { ... }        # undef if it didn't match
+
+# Optional groups
+
+    /^(\w+)(?:\[(\d+)\])?:/     # "cron[812]:" or "kernel:"
+
+If an optional group didn't take part, its capture is undef. The
+defined-or operator `//` supplies a default:
+
+    my $pid = $2 // '-';
+
+# Named captures
+
+For complex patterns, names beat numbers:
+
+    if ($line =~ /^(?<host>\S+) (?<prog>\w+)/) {
+        print "$+{host} ran $+{prog}\n";     # the %+ hash holds named captures
+    }
+
+# Readable patterns with /x
+
+With `/x`, whitespace in the pattern is ignored and `#` starts a comment:
+
+    my $re = qr/
+        ^ (\w{3}) \s+ (\d{1,2})     # month and day
+        \s (\d\d:\d\d:\d\d)         # time
+    /x;
+    if ($line =~ $re) { ... }
+
+`qr//` stores a compiled pattern in a variable for reuse. To match a
+literal space under /x, write `\s`, `[ ]` or `\ `.
+
+# Syslog format
+
+    Nov  2 14:03:22 relay3 sensord[812]: temp=41.5 unit=C
+    |month day time    |host  |program [pid]: message
+
+The day is padded with a space when it's a single digit ("Nov  2"), so
+use `\s+` between month and day. The `[pid]` part is optional.
+
+=== task
+Convert syslog lines from STDIN into CSV. For each line that matches:
+
+    MONTH DAY HH:MM:SS HOST PROGRAM[PID]: MESSAGE       ([PID] optional)
+
+print `date,time,host,program,pid,message`, where date is the month and
+the day padded to 2 digits (`Nov 02`) and pid is `-` when missing. Print
+a header first and a count of unparseable lines last:
+
+    date,time,host,program,pid,message
+    Nov 02,14:03:22,relay3,sensord,812,temp=41.5 unit=C
+    Nov 02,14:03:25,relay1,kernel,-,eth0 link up
+    Nov 12,09:15:00,tower,cron,1201,job backup started
+    skipped: 1
+
+Details: MONTH is 3 letters; DAY is 1-2 digits, after one or more
+spaces; TIME is exactly HH:MM:SS; HOST is any non-space text; PROGRAM
+is made of word characters, dots, slashes or dashes; then `: ` and the
+message. Skip blank lines without counting them. Count any other
+non-matching line as skipped.
+
+=== hint
+Write the pattern one field at a time and test it with `try`, for
+example `try say "Nov  2 14:03:22" =~ /^(\w{3})\s+(\d{1,2})/ ? "yes $2" : "no"`.
+
+=== hint
+The full pattern, with /x so it's readable:
+
+    if ($line =~ m{^ (\w{3}) \s+ (\d{1,2}) \s (\d\d:\d\d:\d\d) \s (\S+) \s
+                     ([\w./-]+) (?:\[(\d+)\])? : \s (.*) $}x) { ... }
+
+(`m{...}` uses braces instead of slashes, so `/` needs no escaping.)
+
+=== hint
+Inside the if:
+
+    my $date = sprintf("%s %02d", $1, $2);
+    my $pid  = $6 // '-';
+    print join(",", $date, $3, $4, $5, $pid, $7), "\n";
+
+Otherwise: `$skipped++`.
+
+=== codex
+    if ($s =~ /(\d+)-(\d+)/) { use $1, $2 }    capture groups
+    my ($k, $v) = $s =~ /(\w+)=(\w+)/;         list-context match
+    (?:...)?        optional group; its capture is undef if absent
+    $x // 'default' defined-or
+    (?<name>...)  $+{name}                     named captures
+    my $re = qr/.../x;  $s =~ $re              compiled, commented patterns
+    m{...}          any delimiter works: m{ } m# # m! !
+
+=== success
+CSV rows stream onto HQ's dashboard feed. For the first time in three
+days, someone far away can see what the outpost's machines are saying.
+
+DROM: You turned unstructured text into structured data. That is the
+DROM: single most valuable skill in operations.
+
+REAL WORLD: Shipping logs into Splunk, ELK or a spreadsheet starts with
+exactly this parse-and-reformat step. Logstash's grok patterns are
+just named regex captures.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 12 -- Telemetry Decoder
+# Convert syslog lines to CSV: date,time,host,program,pid,message
+
+my $skipped = 0;
+print "date,time,host,program,pid,message\n";
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    # Your code here: match the line, capture the fields, print CSV
+
+}
+
+print "skipped: $skipped\n";
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $skipped = 0;
+print "date,time,host,program,pid,message\n";
+
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    if ($line =~ m{^ (\w{3}) \s+ (\d{1,2}) \s (\d\d:\d\d:\d\d) \s (\S+) \s
+                     ([\w./-]+) (?:\[(\d+)\])? : \s (.*) $}x) {
+        my $date = sprintf('%s %02d', $1, $2);
+        my $pid  = $6 // '-';
+        print join(',', $date, $3, $4, $5, $pid, $7), "\n";
+    }
+    else {
+        $skipped++;
+    }
+}
+print "skipped: $skipped\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = ({ name => 'example', stdin =>
+          "Nov  2 14:03:22 relay3 sensord[812]: temp=41.5 unit=C\n"
+        . "Nov  2 14:03:25 relay1 kernel: eth0 link up\n"
+        . "--- static burst ---\n"
+        . "Nov 12 09:15:00 tower cron[1201]: job backup started\n" });
+    my @progs = ('sshd', 'cron', 'kernel', 'sensord', 'systemd', 'nginx', 'backup.sh', 'uplink-agent', 'sbin/init');
+    my @msgs  = ('Accepted publickey for ada from 10.0.4.7', 'temp=38.2 unit=C', 'eth1 link down',
+                 'job rotate started', 'Started Daily Cleanup', 'upstream timed out', 'disk /dev/sda1 at 91%',
+                 'session opened for user root', 'beacon OK', 'retrying in 30s');
+    my @bad   = ('static ###### static', 'Nov 2 14:03 relay3 cron[1]: short time', 'relay3 kernel: no date',
+                 'Nov  2 14:03:22 relay3 kernel no colon here', 'November 2 14:03:22 relay3 x: y',
+                 'Nov  2 14:03:22 relay3 cron[abc]: bad pid', 'Nov  2 1:03:22 relay3 cron: bad hour');
+    for my $n (1 .. 6) {
+        my @lines;
+        for (1 .. $g->num(3, 12)) {
+            if ($g->chance(0.2)) { push @lines, $g->pick(@bad, ''); next }
+            my $day = $g->num(1, 28);
+            push @lines, sprintf('%s %2d %02d:%02d:%02d %s %s%s: %s', $g->pick(qw(Jan Mar Jun Sep Nov Dec)), $day,
+                $g->num(0, 23), $g->num(0, 59), $g->num(0, 59), $g->pick(qw(relay1 relay2 relay3 tower dish-a core)),
+                $g->pick(@progs), $g->chance(0.7) ? '[' . $g->num(1, 32000) . ']' : '', $g->pick(@msgs));
+        }
+        push @cases, { name => "random log burst #$n", stdin => join('', map { "$_\n" } @lines) };
+    }
+    return @cases;
+}

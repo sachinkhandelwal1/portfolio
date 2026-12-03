@@ -1,0 +1,253 @@
+=== meta
+title: Disk Survey
+room: the Storage Array
+sector: 4
+
+=== story
+A wall of blinking drives fills one side of the Machine Room. A red
+label on the array reads 98% FULL, and the backup job has failed every
+night since the storm. Something is eating the space.
+
+DROM: Before deleting anything, we survey: walk every directory, add up
+DROM: the sizes, and find what's big, what's empty, and which file types
+DROM: dominate. Your human_size routine from the Repair Bay returns!
+
+=== lesson
+# Listing one directory
+
+    opendir(my $dh, $dir) or die "Cannot open $dir: $!";
+    my @entries = grep { $_ ne '.' && $_ ne '..' } readdir($dh);
+    closedir $dh;
+
+`readdir` returns bare names, not paths, and includes `.` and `..`.
+Build paths yourself: `"$dir/$name"`.
+
+Or use `glob`, which works like a shell wildcard and returns paths:
+
+    my @logs = glob("logs/*.log");
+
+# Walking a whole tree: File::Find
+
+    use File::Find;
+
+    find(sub {
+        return unless -f $_;                # only plain files
+        my $size = -s $_;                   # size in bytes
+        print "$File::Find::name $size\n";  # full path, e.g. storage/logs/app.log
+    }, 'storage');
+
+`find` calls your sub once for every file and directory under the
+starting point. Inside it:
+
+    $_                    the current file's name (find chdirs for you)
+    $File::Find::name     the path from the starting point
+    $File::Find::dir      the directory it lives in
+
+`sub { ... }` with no name is an anonymous subroutine: code you pass
+to another function. It's used a lot in Perl.
+
+# Sizes and other file info
+
+    -s $file              size in bytes (but false, not 0, for an empty file!)
+    -z $file              true if the file is empty
+    my @st = stat($file); $st[7] is the size, $st[9] the modify time
+
+Because `-s` gives a false value rather than 0 for an empty file,
+write `my $size = -s $_ || 0;` when you want a number.
+
+# File names
+
+    use File::Basename;
+    basename("storage/logs/app.log")     # app.log
+    dirname("storage/logs/app.log")      # storage/logs
+    my ($ext) = $name =~ /\.([^.]+)$/;   # "log", or undef if no dot
+
+=== task
+Survey the directory named by the first argument
+(`perl solve.pl storage`). Walk it recursively and consider every
+plain file:
+
+    Files: 9
+    Total: 836.8 K
+    By extension:
+      .tar: 512.0 K (1 file)
+      .log: 316.2 K (4 files)
+      .txt: 8.6 K (3 files)
+      (none): 0 B (1 file)
+    Largest:
+      512.0 K storage/backups/db.tar
+      250.0 K storage/logs/app.log
+      60.0 K storage/logs/web.log
+    Empty files: storage/tmp/lock
+
+  - Sizes use `human_size` from room 09 (`512 B`, `1.5 K`, ...).
+  - Extension: the text after the LAST dot of the file name, lower
+    case, shown with a leading dot. If the name has no dot, or its only
+    dot is the first character (like `.env`), it's `(none)`.
+  - By extension: biggest total first, ties alphabetical. Use "file"
+    when the count is 1, otherwise "files".
+  - Largest: the 3 biggest files (fewer if there are fewer files),
+    biggest first, ties alphabetical by path. Paths look like
+    `storage/logs/app.log` (the starting dir, then `/`-separated).
+  - Empty files: paths of 0-byte files, sorted, joined with ", ",
+    or `none`.
+
+=== hint
+Collect everything first, report afterwards:
+
+    use File::Find;
+    my $root = shift @ARGV // 'storage';
+    my %size;                           # path => bytes
+    find(sub {
+        return unless -f $_;
+        $size{$File::Find::name} = -s $_ || 0;
+    }, $root);
+
+=== hint
+Extension per file:
+
+    my $name = basename($path);
+    my $ext = $name =~ /^.+\.([^.]+)$/ ? '.' . lc $1 : '(none)';
+    $ext_bytes{$ext} += $size{$path};
+    $ext_count{$ext}++;
+
+(`^.+\.` needs at least one character BEFORE the dot, so `.env`
+doesn't count.)
+
+=== hint
+Largest three:
+
+    my @big = sort { $size{$b} <=> $size{$a} || $a cmp $b } keys %size;
+    @big = @big[0 .. 2] if @big > 3;
+    print "  ", human_size($size{$_}), " $_\n" for @big;
+
+Empty: `my @empty = sort grep { $size{$_} == 0 } keys %size;`
+
+=== codex
+    opendir(my $dh, $d) or die; my @e = readdir $dh; closedir $dh;
+    my @files = glob("dir/*.log");
+    use File::Find; find(sub { ... $_ ... $File::Find::name ... }, $dir);
+    -s $f (size)  -z $f (empty)  -M $f (age, days)  stat($f)
+    use File::Basename; basename($p); dirname($p);
+    my $size = -s $f || 0;       -s is false (not 0) for empty files
+    sub { ... }                  anonymous subroutine
+
+=== success
+The survey is damning: a single forgotten database dump is eating half
+the array. DROM moves it to cold storage and the red label fades to a
+calm green 51%.
+
+DROM: Survey before you delete. Always. That's how good sysadmins keep
+DROM: their jobs.
+
+REAL WORLD: This is `du`, `find -size` and `ncdu` in one script, but
+with the exact report YOUR team needs, and easy to schedule from cron.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+use File::Find;
+use File::Basename;
+
+# ROOM 17 -- Disk Survey
+# Walk the directory given as the first argument and print the survey.
+
+sub human_size {
+    my ($n) = @_;
+    # Paste (or rewrite) your human_size from room 09 here.
+    return "$n B";
+}
+
+my $root = shift @ARGV // 'storage';
+my %size;    # path => bytes
+
+find(sub {
+    return unless -f $_;
+    # Your code here: record the size of $File::Find::name
+
+}, $root);
+
+# Print the report here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+use File::Find;
+use File::Basename;
+
+sub human_size {
+    my ($n) = @_;
+    return "$n B" if $n < 1024;
+    my @units = qw(K M G T);
+    my $i = -1;
+    while ($n >= 1024 && $i < $#units) { $n /= 1024; $i++ }
+    return sprintf('%.1f %s', $n, $units[$i]);
+}
+
+my $root = shift @ARGV // 'storage';
+my %size;
+find(sub {
+    return unless -f $_;
+    $size{$File::Find::name} = -s $_ || 0;
+}, $root);
+
+my (%ext_bytes, %ext_count);
+my $total = 0;
+for my $path (keys %size) {
+    my $name = basename($path);
+    my $ext = $name =~ /^.+\.([^.]+)$/ ? '.' . lc $1 : '(none)';
+    $ext_bytes{$ext} += $size{$path};
+    $ext_count{$ext}++;
+    $total += $size{$path};
+}
+
+print "Files: ", scalar(keys %size), "\n";
+print "Total: ", human_size($total), "\n";
+print "By extension:\n";
+for my $ext (sort { $ext_bytes{$b} <=> $ext_bytes{$a} || $a cmp $b } keys %ext_bytes) {
+    my $word = $ext_count{$ext} == 1 ? 'file' : 'files';
+    print "  $ext: ", human_size($ext_bytes{$ext}), " ($ext_count{$ext} $word)\n";
+}
+my @big = sort { $size{$b} <=> $size{$a} || $a cmp $b } keys %size;
+@big = @big[0 .. 2] if @big > 3;
+print "Largest:\n";
+print "  ", human_size($size{$_}), " $_\n" for @big;
+my @empty = sort grep { $size{$_} == 0 } keys %size;
+print "Empty files: ", (@empty ? join(', ', @empty) : 'none'), "\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $kb = sub { 'x' x int($_[0] * 1024) };
+    my @cases = ({
+        name  => 'example',
+        args  => ['storage'],
+        files => {
+            'storage/backups/db.tar'      => $kb->(512),
+            'storage/logs/app.log'        => $kb->(250),
+            'storage/logs/web.log'        => $kb->(60),
+            'storage/logs/old/web.1.log'  => $kb->(6),
+            'storage/logs/cron.log'       => $kb->(0.25),
+            'storage/home/ada/notes.txt'  => $kb->(4.6),
+            'storage/home/ada/TODO.TXT'   => $kb->(2),
+            'storage/readme.txt'          => $kb->(2),
+            'storage/tmp/lock'            => '',
+            'storage/cache/'              => '',
+        },
+    });
+    my @dirs  = ('', 'logs/', 'logs/archive/', 'home/bilal/', 'srv/www/', 'tmp/', 'backups/', 'var/spool/');
+    my @names = ('app.log', 'error.log', 'index.html', 'data.csv', 'dump.SQL', 'photo.jpg', 'notes.txt',
+                 '.env', 'Makefile', 'core', 'release.tar.gz', 'site.css', 'big.iso', 'lock', 'report.PDF');
+    for my $n (1 .. 4) {
+        my $root = $g->pick(qw(storage data srv));
+        my %files;
+        for (1 .. $g->num(1, 14)) {
+            my $path = "$root/" . $g->pick(@dirs) . $g->pick(@names);
+            $files{$path} = $g->chance(0.15) ? '' : $kb->($g->float(0.001, $g->pick(2, 40, 300), 3));
+        }
+        push @cases, { name => "random disk #$n", args => [$root], files => \%files };
+    }
+    return @cases;
+}

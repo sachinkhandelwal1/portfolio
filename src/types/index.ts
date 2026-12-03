@@ -36,3 +36,22 @@ export interface ContactLink {
   /** Icon key rendered by the Icon component. */
   icon: "email" | "phone" | "linkedin" | "github" | "resume";
 }
+
+export interface ArcadeGame {
+  /** URL-safe id, used in the route: #/arcade/<id> */
+  id: string;
+  title: string;
+  tagline: string;
+  description: string;
+  skills: string[];
+  /** Path under public/ */
+  cover: string;
+  howTo: string[];
+  /** One or two sentences on how the game runs in the browser. */
+  tech: string;
+  bestOn: string;
+  /** Path under public/ for games embedded with an iframe. Omit for built-in games. */
+  src?: string;
+  /** Shown under the spinner while an iframe game loads. */
+  loadingNote?: string;
+}

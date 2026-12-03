@@ -1,0 +1,226 @@
+=== meta
+title: Repair Routines
+room: the Repair Bay
+sector: 2
+
+=== story
+The repair bay's diagnostic screen lists storage modules by their raw
+size in bytes: 1572864, 4096, 268435456... Nobody can read that at a
+glance, and the screen's formatter crashed during the storm.
+
+DROM: Bytes to "1.5 M" is a job you'll do again and again, so we'll
+DROM: package it as a subroutine: a named, reusable piece of code.
+DROM: Write it once, call it everywhere.
+
+=== lesson
+# Defining and calling a subroutine
+
+    sub greet {
+        my ($name) = @_;            # unpack the arguments
+        return "Hello, $name!";
+    }
+
+    print greet("Ada"), "\n";       # Hello, Ada!
+
+Arguments arrive in the special array `@_`. Copy them into named `my`
+variables on the first line. That's the standard Perl idiom:
+
+    sub area {
+        my ($w, $h) = @_;
+        return $w * $h;
+    }
+
+    sub double {
+        my $n = shift;              # shift with no array uses @_ in a sub
+        return $n * 2;
+    }
+
+# Returning lists
+
+A sub can return several values at once:
+
+    sub min_and_max {
+        my @sorted = sort { $a <=> $b } @_;
+        return ($sorted[0], $sorted[-1]);
+    }
+    my ($lo, $hi) = min_and_max(5, 3, 9);    # 3, 9
+
+Arrays passed in are flattened into `@_`, so `min_and_max(@numbers)`
+receives every element.
+
+# Scope
+
+Variables declared with `my` inside a sub exist only inside it. That
+keeps subs independent; they talk to the outside world through
+arguments and return values.
+
+# A loop that divides
+
+To pick a unit, divide by 1024 until the number is small enough:
+
+    my @units = ('K', 'M', 'G', 'T');
+    my $i = -1;
+    while ($size >= 1024 && $i < $#units) {
+        $size /= 1024;
+        $i++;
+    }
+
+Here `$i` ends as the index of the unit to use (-1 means plain bytes).
+
+=== task
+Write two subroutines and use them:
+
+`human_size($bytes)` returns a readable string:
+  - under 1024: the number and `B`, like `512 B`
+  - otherwise divide by 1024 until the value is below 1024 (or you run
+    out of units K, M, G, T) and format it as `sprintf("%.1f %s", ...)`,
+    like `4.0 K` or `1.5 M`
+
+`min_max(@numbers)` returns two values: the smallest and the largest.
+
+Read byte counts from STDIN, one per line (skip blank lines), and print:
+
+    512 bytes = 512 B
+    4096 bytes = 4.0 K
+    1572864 bytes = 1.5 M
+    Total: 1.5 M
+    Smallest: 512 B
+    Largest: 1.5 M
+
+Total is the sum of all sizes, formatted with human_size. Your script
+must define both subs (DROM checks).
+
+=== hint
+human_size skeleton:
+
+    sub human_size {
+        my ($n) = @_;
+        return "$n B" if $n < 1024;
+        my @units = qw(K M G T);
+        my $i = -1;
+        while ($n >= 1024 && $i < $#units) { $n /= 1024; $i++ }
+        return sprintf("%.1f %s", $n, $units[$i]);
+    }
+
+=== hint
+min_max can sort numerically and return both ends:
+
+    sub min_max {
+        my @s = sort { $a <=> $b } @_;
+        return ($s[0], $s[-1]);
+    }
+
+=== hint
+Main program: read the numbers into `@sizes` (push each one), printing
+`"$n bytes = " . human_size($n)` as you go. Add them up into `$total`.
+Then:
+
+    my ($min, $max) = min_max(@sizes);
+    print "Smallest: ", human_size($min), "\n";
+
+=== codex
+    sub name {
+        my ($x, $y) = @_;        # arguments arrive in @_
+        return $x + $y;
+    }
+    my $n = shift;               # inside a sub: first argument
+    return ($lo, $hi);           # return a list
+    my ($lo, $hi) = f(@list);    # arrays flatten into @_
+    variables declared with my inside a sub are private to it
+
+=== success
+The diagnostic screen redraws: 512 B, 4.0 K, 1.5 M. The repair bay's
+robotic arms start sorting modules by size.
+
+DROM: Reusable code! Keep that human_size handy: we'll need it again in
+DROM: the Machine Room.
+
+REAL WORLD: Every `df -h` and `ls -lh` you've seen does exactly this.
+Once your subs grow, you'll put them in a .pm module and `use` them.
+
+=== require
+sub\s+human_size\b :: Define a subroutine called `human_size` (sub human_size { ... }).
+sub\s+min_max\b :: Define a subroutine called `min_max` (sub min_max { ... }).
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 09 -- Repair Routines
+# Write human_size() and min_max(), then print the report in TASK.txt.
+
+sub human_size {
+    my ($n) = @_;
+    # return "512 B" style or "1.5 M" style strings
+
+}
+
+sub min_max {
+    my @numbers = @_;
+    # return (smallest, largest)
+
+}
+
+my @sizes;
+my $total = 0;
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    # Your code here:
+
+}
+
+# Print Total / Smallest / Largest here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+sub human_size {
+    my ($n) = @_;
+    return "$n B" if $n < 1024;
+    my @units = qw(K M G T);
+    my $i = -1;
+    while ($n >= 1024 && $i < $#units) {
+        $n /= 1024;
+        $i++;
+    }
+    return sprintf('%.1f %s', $n, $units[$i]);
+}
+
+sub min_max {
+    my @s = sort { $a <=> $b } @_;
+    return ($s[0], $s[-1]);
+}
+
+my @sizes;
+my $total = 0;
+while (my $line = <STDIN>) {
+    chomp $line;
+    next if $line eq '';
+    push @sizes, $line;
+    $total += $line;
+    print "$line bytes = ", human_size($line), "\n";
+}
+
+my ($min, $max) = min_max(@sizes);
+print "Total: ", human_size($total), "\n";
+print "Smallest: ", human_size($min), "\n";
+print "Largest: ", human_size($max), "\n";
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @cases = (
+        { name => 'example', stdin => "512\n4096\n1572864\n" },
+        { name => 'edge sizes', stdin => "0\n1023\n1024\n1048576\n" },
+        { name => 'huge disk', stdin => "5497558138880\n2199023255552000\n" },
+    );
+    for my $n (1 .. 5) {
+        my @s = map { int(2 ** $g->float(1, 40, 3)) } 1 .. $g->num(2, 8);
+        push @cases, { name => "random modules #$n", stdin => join('', map { "$_\n" } @s) };
+    }
+    return @cases;
+}

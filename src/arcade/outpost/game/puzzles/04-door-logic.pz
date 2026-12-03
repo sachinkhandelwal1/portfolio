@@ -1,0 +1,201 @@
+=== meta
+title: Door Logic
+room: the Security Junction
+sector: 1
+
+=== story
+With power back, the security junction hums to life: a hub of six doors,
+each with a card reader. Every reader shows the same message:
+RULE ENGINE CORRUPTED -- DEFAULT DENY.
+
+DROM: The door controller decides who goes where. Its rules are simple,
+DROM: but the order you check them in matters. Get one comparison wrong
+DROM: and the cook gets into the reactor. Ask me how I know.
+
+=== lesson
+# if / elsif / else
+
+    if ($temp > 90) {
+        print "HOT\n";
+    }
+    elsif ($temp < 10) {          # note the spelling: elsif
+        print "COLD\n";
+    }
+    else {
+        print "fine\n";
+    }
+
+The braces `{ }` are required, even for a single statement.
+
+# Comparing: numbers vs strings
+
+Perl has SEPARATE operators for numbers and strings:
+
+    numbers:  ==   !=   <    >    <=   >=
+    strings:  eq   ne   lt   gt   le   ge
+
+    if ($level == 3)        { ... }   # numeric comparison
+    if ($role eq "captain") { ... }   # string comparison
+
+Using `==` on strings is a classic bug: Perl turns both sides into
+numbers ("captain" becomes 0), so "captain" == "cook" is TRUE! With
+warnings on, you'll see "Argument isn't numeric".
+
+# Combining conditions
+
+    if ($role eq "engineer" && $level >= 3) { ... }   # and
+    if ($level < 0 || $level > 9)           { ... }   # or
+    if (!$ok)                               { ... }   # not
+
+# unless, ternary and statement modifiers
+
+    unless ($role eq "captain") { ... }        # "if not"
+    print "big\n" if $n > 100;                 # condition at the end
+    my $word = $n == 1 ? "item" : "items";     # cond ? if-true : if-false
+
+# Truth
+
+False values are: `0`, `"0"`, `""` (empty string) and undef. Everything
+else is true. `exit;` ends the program immediately.
+
+# Case-insensitive comparisons
+
+Lower-case both sides first: `if (lc($role) eq "captain")`.
+
+=== task
+Read a role (line 1) and a clearance level (line 2) from STDIN.
+
+First: if the level is less than 0 or greater than 9, print
+`ERROR: invalid clearance` and print NOTHING else.
+
+Otherwise print exactly ONE of these lines, checking the rules in order:
+
+    role is captain                    ->  ACCESS GRANTED: all doors
+    role is engineer, level 3 or more  ->  ACCESS GRANTED: machine room
+    role is engineer (any other level) ->  ACCESS LIMITED: workshop only
+    anyone else with level 5 or more   ->  ACCESS GRANTED: by clearance
+    everyone else                      ->  ACCESS DENIED
+
+Roles are case-insensitive: `Captain`, `CAPTAIN` and `captain` match.
+
+Then, for everyone EXCEPT a captain, print a second line:
+`Escort required: yes` if the level is below 2, otherwise
+`Escort required: no`.
+
+Example: role `engineer`, level `4` prints:
+
+    ACCESS GRANTED: machine room
+    Escort required: no
+
+=== hint
+Read both lines and chomp them. Make the role lower case once at the
+start: `my $role = lc <STDIN>; chomp $role;`
+
+=== hint
+Check the invalid level first and stop with `exit`:
+
+    if ($level < 0 || $level > 9) {
+        print "ERROR: invalid clearance\n";
+        exit;
+    }
+
+Then one if / elsif / elsif / elsif / else chain for the five rules.
+Remember: `eq` for strings, `>=` for numbers.
+
+=== hint
+The escort line:
+
+    unless ($role eq 'captain') {
+        print "Escort required: ", ($level < 2 ? "yes" : "no"), "\n";
+    }
+
+=== codex
+    if (COND) { ... } elsif (COND) { ... } else { ... }
+    unless (COND) { ... }
+    print "x\n" if COND;                 statement modifier
+    my $v = COND ? "yes" : "no";         ternary
+    numbers:  == != < > <= >=     strings:  eq ne lt gt le ge
+    && (and)   || (or)   ! (not)
+    false: 0  "0"  ""  undef       everything else is true
+    lc($a) eq lc($b)                     case-insensitive compare
+    exit;                                stop the program
+
+=== success
+The card readers click to green one by one. Doors sigh open around the
+junction, but only the ones they should.
+
+DROM: Correct AND secure. Order of checks matters: you put the specific
+DROM: rules before the general ones.
+
+REAL WORLD: Access rules like these live in sudoers files, firewall
+rules and CI/CD approval gates. "First matching rule wins" is everywhere.
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+# ROOM 04 -- Door Logic
+# Read a role and a clearance level, then decide access (see TASK.txt).
+
+my $role = <STDIN>;
+chomp $role;
+$role = lc $role;        # now "Captain" and "CAPTAIN" both become "captain"
+
+my $level = <STDIN>;
+chomp $level;
+
+# Your code below:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+
+my $role = <STDIN>;
+chomp $role;
+$role = lc $role;
+my $level = <STDIN>;
+chomp $level;
+
+if ($level < 0 || $level > 9) {
+    print "ERROR: invalid clearance\n";
+    exit;
+}
+
+if ($role eq 'captain') {
+    print "ACCESS GRANTED: all doors\n";
+}
+elsif ($role eq 'engineer' && $level >= 3) {
+    print "ACCESS GRANTED: machine room\n";
+}
+elsif ($role eq 'engineer') {
+    print "ACCESS LIMITED: workshop only\n";
+}
+elsif ($level >= 5) {
+    print "ACCESS GRANTED: by clearance\n";
+}
+else {
+    print "ACCESS DENIED\n";
+}
+
+unless ($role eq 'captain') {
+    print "Escort required: ", ($level < 2 ? 'yes' : 'no'), "\n";
+}
+
+=== cases
+sub {
+    my ($g) = @_;
+    my @fixed = (
+        [ 'engineer', 4 ], [ 'Captain', 0 ], [ 'ENGINEER', 2 ], [ 'engineer', 3 ],
+        [ 'cook', 5 ], [ 'pilot', 4 ], [ 'medic', 1 ], [ 'cook', 12 ],
+        [ 'captain', -1 ], [ 'Engineer', 1 ], [ 'pilot', 9 ], [ 'scientist', 2 ],
+    );
+    my @cases = map { { name => "role '$_->[0]', level $_->[1]", stdin => "$_->[0]\n$_->[1]\n" } } @fixed;
+    $cases[0]{name} = 'example';
+    for (1 .. 4) {
+        my ($r, $l) = ($g->pick(qw(captain engineer Engineer medic pilot cook CAPTAIN botanist)), $g->num(-2, 11));
+        push @cases, { name => "random: role '$r', level $l", stdin => "$r\n$l\n" };
+    }
+    return @cases;
+}

@@ -1,0 +1,338 @@
+=== meta
+title: Drift Detector
+room: the Staging Pad
+sector: 5
+check_exit: 1
+
+=== story
+On the staging pad, a test drone hovers perfectly. On the production pad,
+its identical twin coughs, sputters, and refuses to arm. Same software,
+different config, and nobody knows which settings differ.
+
+DROM: Configuration drift. Someone tweaked production by hand and never
+DROM: told staging. We need a tool that compares two INI files and lists
+DROM: every difference. It should take options like a real command-line
+DROM: tool, and return an exit code a pipeline can act on.
+
+=== lesson
+# Command-line options with Getopt::Long
+
+    use Getopt::Long;
+
+    my @ignore;                  # --ignore can be given several times
+    my $changed_only = 0;        # a simple on/off flag
+    GetOptions(
+        'ignore=s'     => \@ignore,          # =s means "takes a string value"
+        'changed-only' => \$changed_only,    # no =s: a boolean flag
+    ) or die "usage: $0 [--ignore KEY]... [--changed-only] A.ini B.ini\n";
+
+    my ($file_a, $file_b) = @ARGV;           # what's left after the options
+
+GetOptions removes the options it understands from @ARGV, so only the
+plain arguments (file names) remain. You also get `--ignore=x`,
+`--ignore x` and `--changed-only` anywhere on the command line for free.
+Other types: `=i` integer, `=s@` list, `!` for --flag/--no-flag.
+
+# INI files
+
+    ; comment            # also a comment
+    top_level = yes      (keys before any [section])
+    [server]
+    port = 8080
+
+Parse it into a hash keyed by `section.key`:
+
+    my $section = 'main';
+    if    ($line =~ /^\[\s*(.+?)\s*\]$/)        { $section = $1 }
+    elsif ($line =~ /^([^=]+?)\s*=\s*(.*?)$/)   { $conf{"$section.$1"} = $2 }
+
+A sub that parses a file and RETURNS a hash reference keeps this tidy:
+
+    sub load_ini { my ($file) = @_; my %conf; ...; return \%conf; }
+    my $left  = load_ini($file_a);     # $left->{"server.port"}
+    my $right = load_ini($file_b);
+
+Never name your own variables $a or $b: Perl reserves those two for
+sort blocks, and a `my $a` breaks any sort { $a <=> $b } nearby.
+
+# Comparing two hashes
+
+The union of keys tells you everything:
+
+    my %all = map { $_ => 1 } (keys %$left, keys %$right);
+    for my $k (sort keys %all) {
+        if    (!exists $right->{$k})             { ...only in A (left)... }
+        elsif (!exists $left->{$k})              { ...only in B (right)... }
+        elsif ($left->{$k} ne $right->{$k})      { ...changed... }
+    }
+
+`map { $_ => 1 } @list` builds a hash from a list: a "set".
+
+# Exit codes as an interface
+
+Like Unix `diff`: exit 0 when there are no differences and 1 when there
+are some, so a pipeline can run `drift.pl staging.ini prod.ini || alert`.
+
+=== task
+`perl solve.pl [--ignore KEY]... [--changed-only] A.ini B.ini`
+compares two INI files (A is staging, B is production).
+
+Parsing: trim each line; skip blank lines and comments (starting with
+`;` or `#`); `[name]` starts a section; `key = value` (split at the first
+`=`, trim both sides). Keys before any section belong to section `main`.
+Compare `section.key` names.
+
+Print the differences sorted by `section.key`:
+
+    ~ database.host: db.staging.internal -> db.prod.internal
+    - database.timeout = 30
+    - features.beta_ui = true
+    ~ main.log_level: debug -> warn
+    ~ server.port: 8080 -> 443
+    + server.tls = on
+    ~ server.workers: 2 -> 8
+    Drift: 7
+
+  - `- key = value`   only in A       `+ key = value`   only in B
+  - `~ key: A -> B`   in both, with different values
+  - `--ignore section.key` skips that key (the option can repeat)
+  - `--changed-only` shows (and counts) only the `~` lines
+  - If nothing is reported, print `No drift.` and exit 0.
+    Otherwise print `Drift: N` and exit 1.
+
+=== hint
+Use Getopt::Long exactly as in the lesson, then write
+`sub load_ini { ... return \%conf; }` and call it for both files.
+
+=== hint
+load_ini body:
+
+    my ($file) = @_;
+    open(my $fh, '<', $file) or die "Cannot open $file: $!";
+    my (%conf, $section);
+    $section = 'main';
+    while (my $line = <$fh>) {
+        $line =~ s/^\s+|\s+$//g;
+        next if $line eq '' || $line =~ /^[;#]/;
+        if ($line =~ /^\[\s*(.+?)\s*\]$/) { $section = $1; next }
+        my ($k, $v) = split /=/, $line, 2;
+        next unless defined $v;
+        s/^\s+|\s+$//g for $k, $v;
+        $conf{"$section.$k"} = $v;
+    }
+    return \%conf;
+
+=== hint
+The comparison loop:
+
+    my %skip = map { $_ => 1 } @ignore;
+    my %all  = map { $_ => 1 } (keys %$left, keys %$right);
+    my $drift = 0;
+    for my $k (sort keys %all) {
+        next if $skip{$k};
+        if (!exists $right->{$k}) { next if $changed_only; print "- $k = $left->{$k}\n" }
+        elsif (!exists $left->{$k}) { ... }
+        elsif ($left->{$k} ne $right->{$k}) { print "~ $k: $left->{$k} -> $right->{$k}\n" }
+        else { next }
+        $drift++;
+    }
+
+=== codex
+    use Getopt::Long;
+    GetOptions('name=s' => \$s, 'list=s' => \@l, 'n=i' => \$n, 'flag' => \$f)
+        or die "usage...\n";             leftover arguments stay in @ARGV
+    my %set = map { $_ => 1 } @list;     a set
+    my %all = map { $_ => 1 } (keys %$left, keys %$right);   union of keys
+    sub load { ...; return \%h }         return a hash ref
+    $ref->{key}                          use it
+    exit($drift ? 1 : 0);                diff-style exit code
+
+=== success
+The drift report is short and damning: production's worker count, port
+and TLS were hand-edited months ago. You sync the configs, re-run the
+detector -- `No drift.`, exit 0 -- and the production drone arms with a
+happy chirp.
+
+DROM: Options, nested data, exit codes. That's a real CLI tool.
+
+REAL WORLD: Drift detection is a core DevOps practice: Terraform plan,
+Ansible --check and Puppet noop all answer "what's different from what
+we expect?" Teams wire scripts like this into nightly CI jobs.
+
+=== require
+GetOptions :: Parse the options with Getopt::Long (use Getopt::Long; GetOptions(...)).
+
+=== starter
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Getopt::Long;
+
+# ROOM 22 -- Drift Detector
+# perl solve.pl [--ignore KEY]... [--changed-only] A.ini B.ini
+
+my @ignore;
+my $changed_only = 0;
+# Call GetOptions here:
+
+
+my ($file_a, $file_b) = @ARGV;
+die "usage: $0 [--ignore KEY]... [--changed-only] A.ini B.ini\n" unless defined $file_b;
+
+sub load_ini {
+    my ($file) = @_;
+    my %conf;
+    # Parse the INI file into %conf with "section.key" keys:
+
+    return \%conf;
+}
+
+my $left = load_ini($file_a);
+my $right = load_ini($file_b);
+
+# Compare and report here:
+
+=== solution
+#!/usr/bin/perl
+use strict;
+use warnings;
+use Getopt::Long;
+
+my @ignore;
+my $changed_only = 0;
+GetOptions('ignore=s' => \@ignore, 'changed-only' => \$changed_only)
+    or die "usage: $0 [--ignore KEY]... [--changed-only] A.ini B.ini\n";
+my ($file_a, $file_b) = @ARGV;
+die "usage: $0 [--ignore KEY]... [--changed-only] A.ini B.ini\n" unless defined $file_b;
+
+sub load_ini {
+    my ($file) = @_;
+    open(my $fh, '<', $file) or die "Cannot open $file: $!";
+    my %conf;
+    my $section = 'main';
+    while (my $line = <$fh>) {
+        $line =~ s/^\s+|\s+$//g;
+        next if $line eq '' || $line =~ /^[;#]/;
+        if ($line =~ /^\[\s*(.+?)\s*\]$/) { $section = $1; next }
+        my ($k, $v) = split /=/, $line, 2;
+        next unless defined $v;
+        s/^\s+|\s+$//g for $k, $v;
+        $conf{"$section.$k"} = $v;
+    }
+    close $fh;
+    return \%conf;
+}
+
+my $left = load_ini($file_a);
+my $right = load_ini($file_b);
+my %skip = map { $_ => 1 } @ignore;
+my %all  = map { $_ => 1 } (keys %$left, keys %$right);
+
+my $drift = 0;
+for my $k (sort keys %all) {
+    next if $skip{$k};
+    if (!exists $right->{$k}) {
+        next if $changed_only;
+        print "- $k = $left->{$k}\n";
+    }
+    elsif (!exists $left->{$k}) {
+        next if $changed_only;
+        print "+ $k = $right->{$k}\n";
+    }
+    elsif ($left->{$k} ne $right->{$k}) {
+        print "~ $k: $left->{$k} -> $right->{$k}\n";
+    }
+    else {
+        next;
+    }
+    $drift++;
+}
+
+if ($drift) {
+    print "Drift: $drift\n";
+    exit 1;
+}
+print "No drift.\n";
+exit 0;
+
+=== cases
+sub {
+    my ($g) = @_;
+    my $staging = <<'EOF';
+; staging config
+log_level = debug
+
+[server]
+host = 0.0.0.0
+port = 8080
+workers = 2
+
+[database]
+host = db.staging.internal
+pool = 5
+timeout = 30
+
+[features]
+beta_ui = true
+EOF
+    my $prod = <<'EOF';
+log_level=warn
+
+[server]
+  host = 0.0.0.0
+port = 443
+workers = 8
+tls = on
+
+[ database ]
+host = db.prod.internal
+pool = 5
+
+# [features] was removed in production
+EOF
+    my %files = ('staging.ini' => $staging, 'prod.ini' => $prod);
+    my @cases = (
+        { name => 'example', args => ['staging.ini', 'prod.ini'], files => \%files },
+        { name => '--ignore twice', args => ['--ignore', 'server.workers', '--ignore=database.host', 'staging.ini', 'prod.ini'], files => \%files },
+        { name => '--changed-only', args => ['--changed-only', 'staging.ini', 'prod.ini'], files => \%files },
+        { name => 'identical apart from formatting', args => ['a.ini', 'b.ini'],
+          files => { 'a.ini' => "[x]\nk = v\nurl = http://h/?a=b\n", 'b.ini' => "; same\n[x]\n  url=http://h/?a=b\nk=v\n" } },
+        { name => 'only additions, with --changed-only', args => ['a.ini', 'b.ini', '--changed-only'],
+          files => { 'a.ini' => "[x]\nk = v\n", 'b.ini' => "[x]\nk = v\nnew = 1\n" } },
+    );
+    my %pool = (
+        server   => [qw(host port workers tls timeout)],
+        database => [qw(host pool timeout user)],
+        cache    => [qw(size ttl backend)],
+        main     => [qw(log_level env)],
+    );
+    for my $n (1 .. 4) {
+        my (%a, %b);
+        for my $sec (keys %pool) {
+            for my $k (@{ $pool{$sec} }) {
+                my $v = $g->pick($g->word, $g->num(1, 999), 'on', 'off');
+                my $r = $g->num(1, 10);
+                if    ($r <= 5) { $a{$sec}{$k} = $b{$sec}{$k} = $v }
+                elsif ($r <= 7) { $a{$sec}{$k} = $v; $b{$sec}{$k} = $g->word }
+                elsif ($r <= 8) { $a{$sec}{$k} = $v }
+                elsif ($r <= 9) { $b{$sec}{$k} = $v }
+            }
+        }
+        my $render = sub {
+            my ($h) = @_;
+            my $out = '';
+            $out .= "log_level = $h->{main}{log_level}\n" if $h->{main} && defined $h->{main}{log_level};
+            $out .= "env=$h->{main}{env}\n" if $h->{main} && defined $h->{main}{env};
+            for my $sec ($g->shuffle(grep { $_ ne 'main' } keys %$h)) {
+                $out .= "\n[$sec]\n" . ($g->chance(0.3) ? "; tuned by hand\n" : '');
+                $out .= "$_ = $h->{$sec}{$_}\n" for $g->shuffle(keys %{ $h->{$sec} });
+            }
+            return $out;
+        };
+        my @opt = $g->chance(0.4) ? ('--ignore', $g->pick('server.port', 'cache.ttl', 'database.host')) : ();
+        push @opt, '--changed-only' if $g->chance(0.3);
+        push @cases, { name => "random drift #$n", args => [@opt, 'staging.ini', 'prod.ini'],
+                       files => { 'staging.ini' => $render->(\%a), 'prod.ini' => $render->(\%b) } };
+    }
+    return @cases;
+}

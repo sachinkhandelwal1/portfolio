@@ -45,6 +45,42 @@ src/
     index.ts                Shared TypeScript interfaces (Project, ExperienceEntry, ...)
 ```
 
+## Arcade
+
+The **Arcade** tab (`#/arcade`) hosts two games that run entirely in the
+browser, with no server:
+
+- **Outpost Oasis-7** (the Perl game). The original `outpost.pl` runs
+  unmodified on a Perl 5 interpreter compiled to WebAssembly
+  ([zeroperl](https://www.npmjs.com/package/@6over3/zeroperl-ts)) inside a
+  Web Worker, with an xterm.js terminal and a CodeMirror editor. Code lives in
+  `src/arcade/outpost/`:
+  - `game/`: a copy of the game (synced, don't edit here)
+  - `perl/`: Perl glue loaded before the game. It ties STDIN to the page,
+    emulates `system`, backticks and `open '-|'` by starting a fresh
+    interpreter, handles one-liner switches, adds a 5-second statement
+    watchdog and stubs `POSIX`.
+  - `wasiFs.js`: an in-memory filesystem for WASI. zeroperl's own one lacks
+    mkdir, rename, unlink and readdir.
+  - `outpostRuntime.js`, `outpost.worker.ts`, `OutpostGame.tsx`: runtime,
+    worker and UI. Player progress is saved in `localStorage`.
+- **Choppy Waters** (the PID tuning game). The Python/pygame game is compiled
+  to WebAssembly with [pygbag](https://pypi.org/project/pygbag/) and embedded
+  from `public/arcade/choppy-waters/` (generated, don't edit by hand).
+
+Both games are developed in their own folders next to this repo
+(`../Perl Game`, `../Choppy Waters`). After changing either one, re-sync:
+
+```bash
+node scripts/sync-arcade.mjs            # both games
+node scripts/sync-arcade.mjs outpost    # just the Perl game sources
+node scripts/sync-arcade.mjs choppy     # just Choppy Waters (needs: python -m pip install pygbag)
+```
+
+Then commit the updated `src/arcade/outpost/game/` and
+`public/arcade/choppy-waters/`. Games are listed in `src/data/arcade.ts`, and
+their cover images live in `public/arcade/covers/`.
+
 ## Running locally
 
 Requires Node.js 20+.

@@ -10,5 +10,10 @@ const GITHUB_PAGES_REPO_NAME = "portfolio";
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
   plugins: [react()],
+  build: {
+    // The Arcade's Perl game chunk (terminal + code editor) is ~750 kB, but it
+    // is only loaded when someone opens that game.
+    chunkSizeWarningLimit: 900,
+  },
   base: command === "build" ? `/${GITHUB_PAGES_REPO_NAME}/` : "/",
 }));
