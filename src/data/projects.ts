@@ -10,14 +10,27 @@ import type { Project } from "../types";
  */
 export const projects: Project[] = [
   {
-    id: "portfolio-website",
-    title: "Portfolio Website",
-    skills: ["TypeScript", "React", "Tailwind CSS", "Claude"],
+    id: "autonomous-surface-vessel",
+    title: "Autonomous Surface Vessel | aQuatonomous",
+    skills: ["KiCad", "LTspice", "PCB Design", "Power Electronics", "RF Telemetry"],
     description:
-      "A responsive portfolio website showcasing my experience, projects and skills.",
+      "As Electrical Director, I lead the redesign and optimization of the team's power and telemetry systems as we prepare for RoboBoat 2027. This includes designing custom voltage regulators and PCBs, testing radios for reliable ground station communication, and teaching students the fundamentals of electronics and robotics.",
+    years: "2026-2027",
+    images: [
+      "aquapowersystemdiagram.png",
+      "5V_regulator_efficiency.svg",
+      "12V_regulator_efficiency.svg",
+    ],
+  },
+  {
+    id: "heart-of-the-jungle-sdr",
+    title: "Heart of the Jungle: an SDR Art Piece (WIP)",
+    skills: ["SDR", "RF", "PCB Design", "LED Drivers", "Raspberry Pi", "C"],
+    description:
+      "Developing an art piece that uses a wideband software-defined radio to measure and visualize the amplitude of signals from 500 kHz to 1 GHz. Currently researching scanning software to log wideband RF power sweeps and testing with a telescopic antenna, with plans to design a custom LED driver board to efficiently power the piece's visuals.",
     years: "2026",
-    images: [],
-    githubUrl: "https://github.com/sachinkhandelwal1/portfolio",
+    images: ["sdrpp.png"],
+    inspirationUrl: "https://www.youtube.com/watch?v=moBCOEiqiPs",
   },
   {
     id: "wikipedia-speed-run-optimizer",

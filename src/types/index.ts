@@ -11,6 +11,8 @@ export interface Project {
   images: string[];
   /** Optional link to the project's repository. Omit to hide the GitHub link entirely. */
   githubUrl?: string;
+  /** Optional link to whatever inspired the project, shown under the description. */
+  inspirationUrl?: string;
 }
 
 export interface ExperienceEntry {

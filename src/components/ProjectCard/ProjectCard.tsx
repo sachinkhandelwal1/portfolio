@@ -27,6 +27,15 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
         <p className="project-card__description">{project.description}</p>
 
+        {project.inspirationUrl && (
+          <p className="project-card__inspiration">
+            Inspired by{" "}
+            <a href={project.inspirationUrl} target="_blank" rel="noopener noreferrer">
+              this video
+            </a>
+          </p>
+        )}
+
         <div className="project-card__meta">
           <span className="project-card__years">{project.years}</span>
 
