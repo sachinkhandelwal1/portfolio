@@ -19,6 +19,7 @@
   width: 48px;
   height: 48px;
   object-fit: contain;
+  background: var(--color-image-mat);
   border: 1px solid var(--color-hairline);
 }
 
@@ -29,7 +30,7 @@
   font-family: var(--font-mono);
   font-size: 16px;
   font-weight: 700;
-  color: var(--color-navy);
+  color: var(--color-accent);
   background: var(--color-surface);
 }
 
@@ -46,7 +47,7 @@
 }
 
 .experience-card__company {
-  color: var(--color-navy);
+  color: var(--color-accent);
   font-size: 14px;
   margin-top: 2px;
 }
@@ -58,7 +59,7 @@
 .experience-card__dates {
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--color-ink-soft);
+  color: var(--color-amber);
 }
 
 .experience-card__location {
@@ -89,7 +90,7 @@
   top: 0.65em;
   width: 5px;
   height: 5px;
-  background: var(--color-navy);
+  background: var(--color-amber);
 }
 
 @media (max-width: 560px) {

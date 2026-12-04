@@ -5,7 +5,7 @@
   right: 0;
   z-index: 100;
   height: var(--navbar-height);
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(7, 28, 27, 0.88);
   backdrop-filter: saturate(120%) blur(6px);
   border-bottom: 1px solid var(--color-hairline);
 }
@@ -29,7 +29,7 @@
 }
 
 .navbar__mark-bracket {
-  color: var(--color-navy);
+  color: var(--color-accent);
 }
 
 .navbar__links {
@@ -55,7 +55,7 @@
   right: 0;
   bottom: -3px;
   height: 2px;
-  background: var(--color-navy);
+  background: var(--color-accent);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.2s ease;
@@ -141,7 +141,7 @@
   }
 
   .navbar__mobile-link--active {
-    color: var(--color-navy);
+    color: var(--color-accent);
     font-weight: 700;
   }
 }

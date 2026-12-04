@@ -17,11 +17,11 @@
 }
 
 .information__link:hover {
-  border-color: var(--color-navy);
-  color: var(--color-navy);
+  border-color: var(--color-coral);
+  color: var(--color-coral);
 }
 
 .information__link-icon {
-  color: var(--color-navy);
+  color: var(--color-accent);
   flex-shrink: 0;
 }

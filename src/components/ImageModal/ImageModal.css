@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(10, 10, 10, 0.92);
+  background: rgba(0, 0, 0, 0.92);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -23,6 +23,7 @@
   max-width: min(1000px, 90vw);
   max-height: 82vh;
   object-fit: contain;
+  background: var(--color-image-mat);
   border: 1px solid rgba(255, 255, 255, 0.15);
 }
 

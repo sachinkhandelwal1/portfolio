@@ -33,10 +33,17 @@
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.04em;
-  color: var(--color-navy);
-  border: 1px solid var(--color-navy);
+  --tag: var(--color-accent);
+  color: var(--tag);
+  background: color-mix(in srgb, var(--tag) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tag) 55%, transparent);
   padding: 3px 8px;
 }
+
+/* Cycle tag colours so each card mixes mint, gold, lavender and coral. */
+.project-card__skill:nth-child(4n + 2) { --tag: var(--color-amber); }
+.project-card__skill:nth-child(4n + 3) { --tag: var(--color-lavender); }
+.project-card__skill:nth-child(4n + 4) { --tag: var(--color-coral); }
 
 .project-card__description {
   color: var(--color-ink-soft);
@@ -50,8 +57,8 @@
 }
 
 .project-card__inspiration a {
-  color: var(--color-navy);
-  border-bottom: 1px solid var(--color-navy);
+  color: var(--color-accent);
+  border-bottom: 1px solid var(--color-accent);
 }
 
 .project-card__meta {
@@ -67,7 +74,7 @@
 .project-card__years {
   font-family: var(--font-mono);
   font-size: 13px;
-  color: var(--color-ink-soft);
+  color: var(--color-amber);
 }
 
 .project-card__github {
@@ -75,8 +82,15 @@
   align-items: center;
   gap: var(--space-2);
   font-size: 14px;
-  color: var(--color-navy);
-  border-bottom: 1px solid var(--color-navy);
+  color: var(--color-accent);
+  border-bottom: 1px solid var(--color-accent);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.project-card__github:hover,
+.project-card__inspiration a:hover {
+  color: var(--color-coral);
+  border-color: var(--color-coral);
 }
 
 @media (max-width: 860px) {
